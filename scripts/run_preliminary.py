@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run full model comparison, clustering, and write results for report/brief."""
+"""Run the full model comparison and write metrics and figures to results/."""
 
 import shutil
 import sys
@@ -9,52 +9,88 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.cluster_companies import run_kmeans
-from src.config import RESULTS_DIR
-from src.evaluation import save_correlation_plot, write_json
-from src.load_data import load_dataset, resolve_data_path
-from src.preprocess import clean_data
-from src.train_classification import run_all_feature_sets as run_clf
-from src.train_regression import run_all_feature_sets as run_reg
+from src.cluster_companies import run_kmeans  # noqa: E402
+from src.config import (  # noqa: E402
+    COST_FN_WEIGHT,
+    COST_FP_WEIGHT,
+    CV_FOLDS,
+    RESULTS_DIR,
+    TEST_COMPANY_FRACTION,
+)
+from src.diagnostics import data_diagnostics  # noqa: E402
+from src.load_data import load_dataset, resolve_data_path  # noqa: E402
+from src.plots import save_correlation_plot, write_json  # noqa: E402
+from src.preprocess import clean_data, company_train_test_split  # noqa: E402
+from src.temporal import run_temporal_check  # noqa: E402
+from src.train_classification import run_all_feature_sets as run_clf  # noqa: E402
+from src.train_regression import run_all_feature_sets as run_reg  # noqa: E402
 
 
-def main() -> None:
-    print(f"Using data: {resolve_data_path()}")
+def build_comparison() -> dict:
+    """Load and split the data once, then run every experiment on that same split."""
+    data_path = resolve_data_path()
+    print(f"Using data: {data_path}")
     df = clean_data(load_dataset())
+    train_df, test_df = company_train_test_split(df)
+
+    diagnostics = data_diagnostics(df)
     correlations = save_correlation_plot(df)
-    print("Saved correlation plot; top |r| features:", list(correlations.keys())[:5])
 
-    reg = run_reg()
-    print("Regression complete (operational linear test R²):", end=" ")
-    print(reg["feature_sets"]["operational"]["linear_regression"]["metrics"]["test"]["r2"])
+    reg = run_reg(train_df, test_df)
+    print("Regression done.")
+    clf = run_clf(train_df, test_df)
+    print("Classification done.")
+    temporal = run_temporal_check(df)
+    kmeans = run_kmeans(df)
+    print("Temporal check and k-means done.")
 
-    clf = run_clf()
-    print("Classification complete (operational logistic test F1):", end=" ")
-    print(
-        clf["feature_sets"]["operational"]["logistic_regression"]["metrics"]["test"]["f1"]
-    )
-
-    kmeans = run_kmeans()
-    print(f"K-means: {kmeans['n_companies']} companies, k={kmeans['chosen_k']}")
-
-    payload = {
-        "data_path": str(resolve_data_path()),
+    return {
+        "data_path": str(data_path.relative_to(ROOT)),
+        "data_diagnostics": diagnostics,
         "correlations_top": correlations,
         "regression": reg,
         "classification": clf,
+        "temporal_check": temporal,
         "kmeans": kmeans,
         "notes": {
             "feature_sets": {
-                "operational": "All usable predictors including energy and carbon tax.",
-                "disclosure": "Energy and carbon tax columns removed for a harder task.",
+                "operational": "All usable predictors, including direct energy measurements.",
+                "disclosure": "Energy columns removed, leaving production, logistics and ESG-style fields.",
             },
-            "validation": "GroupKFold on training companies; 20% company holdout for test.",
-            "cost": "Illustrative cost = 5*FN + 1*FP on test confusion matrices.",
+            "leakage": "Carbon_Tax_USD is computed from emissions in the source data and is excluded from every feature set.",
+            "validation": (
+                f"GroupKFold (k={CV_FOLDS}) on training companies; "
+                f"{TEST_COMPANY_FRACTION:.0%} of companies held out for test."
+            ),
+            "cost": (
+                f"Illustrative cost = {COST_FN_WEIGHT}*FN + {COST_FP_WEIGHT}*FP on the test "
+                "confusion matrix, at the default threshold and at a threshold tuned on "
+                "out-of-fold training scores."
+            ),
         },
     }
-    write_json("model_comparison.json", payload)
 
-    # Backward-compatible single-model JSON for LaTeX report figures
+
+def _print_summary(payload: dict) -> None:
+    for feature_set, models in payload["regression"]["feature_sets"].items():
+        print(f"\nRegression — {feature_set} (test RMSE / R²)")
+        for name, entry in models.items():
+            if isinstance(entry, dict) and "metrics" in entry:
+                t = entry["metrics"]["test"]
+                print(f"  {name:<28} {t['rmse']:7.2f}  {t['r2']:6.3f}")
+    for feature_set, models in payload["classification"]["feature_sets"].items():
+        print(f"\nClassification — {feature_set} (test F1 / ROC-AUC)")
+        for name, entry in models.items():
+            if isinstance(entry, dict) and "metrics" in entry:
+                t = entry["metrics"]["test"]
+                auc = f"{t['roc_auc']:.3f}" if t["roc_auc"] is not None else "  n/a"
+                print(f"  {name:<36} {t['f1']:.3f}  {auc}")
+
+
+def _write_legacy_outputs(payload: dict) -> None:
+    """Single-model files and figure names used by the local LaTeX report."""
+    reg, clf = payload["regression"], payload["classification"]
+    counts = {k: reg[k] for k in ("n_train_rows", "n_test_rows")}
     lin = reg["feature_sets"]["operational"]["linear_regression"]
     write_json(
         "regression_metrics.json",
@@ -63,8 +99,7 @@ def main() -> None:
             "target": lin["target"],
             "model": "LinearRegression",
             "metrics": lin["metrics"],
-            "n_train_rows": reg["n_train_rows"],
-            "n_test_rows": reg["n_test_rows"],
+            **counts,
             "n_train_companies": reg["n_train_companies"],
             "n_test_companies": reg["n_test_companies"],
         },
@@ -77,19 +112,9 @@ def main() -> None:
             "target": logit["target"],
             "model": "LogisticRegression",
             "metrics": logit["metrics"],
-            "n_train_rows": reg["n_train_rows"],
-            "n_test_rows": reg["n_test_rows"],
+            **counts,
         },
     )
-
-    _legacy_report_figures()
-
-    print("Wrote results/ (model_comparison.json, figures).")
-    print("Optional: python report/build_project_brief.py")
-
-
-def _legacy_report_figures() -> None:
-    """Names expected by report/corporate_carbon_emissions_report.tex."""
     copies = [
         ("regression_scatter_linear_operational.png", "regression_test_scatter.png"),
         (
@@ -99,9 +124,16 @@ def _legacy_report_figures() -> None:
         ("classification_roc_operational.png", "classification_roc.png"),
     ]
     for src, dst in copies:
-        s, d = RESULTS_DIR / src, RESULTS_DIR / dst
-        if s.exists():
-            shutil.copy(s, d)
+        if (RESULTS_DIR / src).exists():
+            shutil.copy(RESULTS_DIR / src, RESULTS_DIR / dst)
+
+
+def main() -> None:
+    payload = build_comparison()
+    write_json("model_comparison.json", payload)
+    _write_legacy_outputs(payload)
+    _print_summary(payload)
+    print("\nWrote results/model_comparison.json and figures.")
 
 
 if __name__ == "__main__":

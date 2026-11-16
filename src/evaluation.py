@@ -1,12 +1,14 @@
+"""Metrics, grouped cross-validation, tuning, and model fitting shared by both tasks."""
+
 from __future__ import annotations
 
-import json
-from typing import Any, Callable
+from dataclasses import dataclass
+from typing import Any
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
+from sklearn.inspection import permutation_importance
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
@@ -15,9 +17,8 @@ from sklearn.metrics import (
     mean_squared_error,
     r2_score,
     roc_auc_score,
-    roc_curve,
 )
-from sklearn.model_selection import GroupKFold
+from sklearn.model_selection import GridSearchCV, GroupKFold, cross_val_score
 from sklearn.pipeline import Pipeline
 
 from src.config import (
@@ -26,18 +27,19 @@ from src.config import (
     COST_FN_WEIGHT,
     COST_FP_WEIGHT,
     CV_FOLDS,
+    PERMUTATION_REPEATS,
     RANDOM_STATE,
     REGRESSION_TARGET,
-    RESULTS_DIR,
+    TREE_PARAM_GRID,
 )
 from src.preprocess import (
-    add_high_emitter_labels,
     apply_high_emitter_labels,
     build_xy,
-    feature_column_lists,
     high_emitter_threshold,
-    make_feature_pipeline,
+    make_model_pipeline,
 )
+
+# ---------------------------------------------------------------- metrics
 
 
 def regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
@@ -62,331 +64,239 @@ def classification_metrics(
 
 
 def illustrative_cost(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
-    cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
-    tn, fp, fn, tp = cm.ravel()
-    total = float(COST_FN_WEIGHT * fn + COST_FP_WEIGHT * fp)
+    """Weighted error count: a missed high-emitter day costs more than a false alarm."""
+    tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
     return {
         "false_negatives": float(fn),
         "false_positives": float(fp),
         "true_positives": float(tp),
         "true_negatives": float(tn),
-        "illustrative_cost": total,
+        "illustrative_cost": float(COST_FN_WEIGHT * fn + COST_FP_WEIGHT * fp),
         "fn_weight": float(COST_FN_WEIGHT),
         "fp_weight": float(COST_FP_WEIGHT),
     }
 
 
-def grouped_regression_cv(
-    train_df: pd.DataFrame,
-    estimator,
-    drop_cols: list[str],
-    feature_set: str,
-) -> dict[str, float]:
-    numeric, categorical = feature_column_lists(
-        train_df, drop_cols, feature_set=feature_set
-    )
-    prep = make_feature_pipeline(numeric, categorical)
-    pipe = Pipeline([("prep", prep), ("model", estimator)])
+def cost_minimizing_threshold(y_true: np.ndarray, y_score: np.ndarray) -> float:
+    """Score cutoff with the lowest illustrative cost (predict 1 when score >= cutoff)."""
+    candidates = np.unique(np.quantile(y_score, np.linspace(0, 1, 201)))
+    positives = y_true == 1
+    costs = [
+        COST_FN_WEIGHT * np.sum(positives & (y_score < t))
+        + COST_FP_WEIGHT * np.sum(~positives & (y_score >= t))
+        for t in candidates
+    ]
+    return float(candidates[int(np.argmin(costs))])
 
-    X, y = build_xy(train_df, REGRESSION_TARGET, drop_cols, feature_set=feature_set)
-    groups = train_df[COMPANY_COL].values
+
+# ---------------------------------------------------------------- cross-validation
+
+
+def _group_kfold(groups: np.ndarray) -> GroupKFold | None:
     n_splits = min(CV_FOLDS, len(np.unique(groups)))
-    if n_splits < 2:
+    return GroupKFold(n_splits=n_splits) if n_splits >= 2 else None
+
+
+def grouped_regression_cv(
+    train_df: pd.DataFrame, estimator, feature_set: str
+) -> dict[str, float]:
+    groups = train_df[COMPANY_COL].to_numpy()
+    cv = _group_kfold(groups)
+    if cv is None:
         return {"rmse_mean": float("nan"), "rmse_std": float("nan")}
-
-    gkf = GroupKFold(n_splits=n_splits)
-    scores: list[float] = []
-    for train_idx, val_idx in gkf.split(X, y, groups=groups):
-        fold_train = train_df.iloc[train_idx]
-        fold_val = train_df.iloc[val_idx]
-        X_tr, y_tr = build_xy(
-            fold_train, REGRESSION_TARGET, drop_cols, feature_set=feature_set
-        )
-        X_va, y_va = build_xy(
-            fold_val, REGRESSION_TARGET, drop_cols, feature_set=feature_set
-        )
-        model = clone(pipe)
-        model.fit(X_tr, y_tr)
-        pred = model.predict(X_va)
-        scores.append(np.sqrt(mean_squared_error(y_va, pred)))
-
-    return {"rmse_mean": float(np.mean(scores)), "rmse_std": float(np.std(scores))}
+    X, y = build_xy(train_df, REGRESSION_TARGET, feature_set)
+    pipe = make_model_pipeline(train_df, feature_set, estimator)
+    scores = -cross_val_score(
+        pipe, X, y, groups=groups, cv=cv, scoring="neg_root_mean_squared_error"
+    )
+    return {"rmse_mean": float(scores.mean()), "rmse_std": float(scores.std())}
 
 
 def grouped_classification_cv(
     train_df: pd.DataFrame,
     estimator,
-    drop_cols: list[str],
     feature_set: str,
-    score_fn: Callable | None = None,
-) -> dict[str, float]:
-    numeric, categorical = feature_column_lists(
-        train_df, drop_cols, feature_set=feature_set
-    )
-    prep = make_feature_pipeline(numeric, categorical)
-    pipe = Pipeline([("prep", prep), ("model", estimator)])
+    use_decision_function: bool = False,
+    max_rows: int | None = None,
+) -> tuple[dict[str, Any], np.ndarray, np.ndarray]:
+    """Grouped CV for the high-emitter task.
 
-    groups = train_df[COMPANY_COL].values
-    n_splits = min(CV_FOLDS, len(np.unique(groups)))
-    if n_splits < 2:
-        return {"f1_mean": float("nan"), "f1_std": float("nan")}
+    The label threshold is recomputed from each fold's training part, so validation
+    companies never influence their own labels. Returns the F1 summary plus the
+    out-of-fold labels and scores (used to tune the decision threshold).
+    """
+    summary: dict[str, Any] = {"f1_mean": float("nan"), "f1_std": float("nan")}
+    if max_rows is not None and len(train_df) > max_rows:
+        train_df = train_df.sample(max_rows, random_state=RANDOM_STATE)
+        summary["cv_rows_subsampled"] = max_rows
 
-    gkf = GroupKFold(n_splits=n_splits)
+    groups = train_df[COMPANY_COL].to_numpy()
+    cv = _group_kfold(groups)
+    if cv is None:
+        return summary, np.array([]), np.array([])
+
+    pipe = make_model_pipeline(train_df, feature_set, estimator)
     f1_scores: list[float] = []
-    for train_idx, val_idx in gkf.split(train_df, groups=groups):
+    oof_true: list[np.ndarray] = []
+    oof_score: list[np.ndarray] = []
+    for train_idx, val_idx in cv.split(train_df, groups=groups):
         fold_train_raw = train_df.iloc[train_idx]
-        fold_val_raw = train_df.iloc[val_idx]
-        thr = high_emitter_threshold(fold_train_raw[REGRESSION_TARGET])
-        fold_train = apply_high_emitter_labels(fold_train_raw, thr)
-        fold_val = apply_high_emitter_labels(fold_val_raw, thr)
+        threshold = high_emitter_threshold(fold_train_raw[REGRESSION_TARGET])
+        fold_train = apply_high_emitter_labels(fold_train_raw, threshold)
+        fold_val = apply_high_emitter_labels(train_df.iloc[val_idx], threshold)
 
-        X_tr, y_tr = build_xy(
-            fold_train, CLASSIFICATION_TARGET, drop_cols, feature_set=feature_set
-        )
-        X_va, y_va = build_xy(
-            fold_val, CLASSIFICATION_TARGET, drop_cols, feature_set=feature_set
-        )
-        model = clone(pipe)
-        model.fit(X_tr, y_tr)
-        pred = model.predict(X_va)
-        f1_scores.append(f1_score(y_va, pred, zero_division=0))
+        X_tr, y_tr = build_xy(fold_train, CLASSIFICATION_TARGET, feature_set)
+        X_va, y_va = build_xy(fold_val, CLASSIFICATION_TARGET, feature_set)
+        model = clone(pipe).fit(X_tr, y_tr)
+        f1_scores.append(f1_score(y_va, model.predict(X_va), zero_division=0))
+        score = positive_scores(model, X_va, use_decision_function)
+        if score is not None:
+            oof_true.append(y_va)
+            oof_score.append(score)
 
-    return {"f1_mean": float(np.mean(f1_scores)), "f1_std": float(np.std(f1_scores))}
+    summary["f1_mean"] = float(np.mean(f1_scores))
+    summary["f1_std"] = float(np.std(f1_scores))
+    if not oof_score:
+        return summary, np.array([]), np.array([])
+    return summary, np.concatenate(oof_true), np.concatenate(oof_score)
+
+
+# ---------------------------------------------------------------- tuning
+
+
+def tune_tree(
+    train_df: pd.DataFrame,
+    target: str,
+    feature_set: str,
+    estimator,
+    scoring: str,
+) -> dict[str, Any]:
+    """Pick tree depth / leaf size by grouped CV on the training companies.
+
+    For classification the labels come from the full-training threshold rather than
+    per-fold thresholds; that only affects which grid point wins, not any reported
+    test metric.
+    """
+    groups = train_df[COMPANY_COL].to_numpy()
+    cv = _group_kfold(groups)
+    if cv is None:
+        return {}
+    X, y = build_xy(train_df, target, feature_set)
+    search = GridSearchCV(
+        make_model_pipeline(train_df, feature_set, estimator),
+        {f"model__{name}": values for name, values in TREE_PARAM_GRID.items()},
+        cv=cv,
+        scoring=scoring,
+        n_jobs=-1,
+    )
+    search.fit(X, y, groups=groups)
+    return {k.removeprefix("model__"): v for k, v in search.best_params_.items()}
+
+
+# ---------------------------------------------------------------- fitting
 
 
 def fit_regression_model(
-    train_df: pd.DataFrame,
-    test_df: pd.DataFrame,
-    estimator,
-    drop_cols: list[str],
-    feature_set: str,
+    train_df: pd.DataFrame, test_df: pd.DataFrame, estimator, feature_set: str
 ) -> tuple[Pipeline, dict[str, Any]]:
-    numeric, categorical = feature_column_lists(
-        train_df, drop_cols, feature_set=feature_set
-    )
-    prep = make_feature_pipeline(numeric, categorical)
-    pipe = Pipeline([("prep", prep), ("model", estimator)])
+    X_train, y_train = build_xy(train_df, REGRESSION_TARGET, feature_set)
+    X_test, y_test = build_xy(test_df, REGRESSION_TARGET, feature_set)
+    pipe = make_model_pipeline(train_df, feature_set, estimator).fit(X_train, y_train)
 
-    X_train, y_train = build_xy(
-        train_df, REGRESSION_TARGET, drop_cols, feature_set=feature_set
-    )
-    X_test, y_test = build_xy(
-        test_df, REGRESSION_TARGET, drop_cols, feature_set=feature_set
-    )
-    pipe.fit(X_train, y_train)
-
-    metrics: dict[str, Any] = {}
-    for name, X, y in [
-        ("train", X_train, y_train),
-        ("test", X_test, y_test),
-    ]:
-        pred = pipe.predict(X)
-        metrics[name] = regression_metrics(y, pred)
-
-    metrics["cv"] = grouped_regression_cv(train_df, estimator, drop_cols, feature_set)
+    metrics: dict[str, Any] = {
+        "train": regression_metrics(y_train, pipe.predict(X_train)),
+        "test": regression_metrics(y_test, pipe.predict(X_test)),
+        "cv": grouped_regression_cv(train_df, estimator, feature_set),
+    }
     return pipe, metrics
+
+
+@dataclass
+class ClassificationFit:
+    pipe: Pipeline
+    metrics: dict[str, Any]
+    y_test: np.ndarray
+    pred_test: np.ndarray
+    score_test: np.ndarray | None
+    cost_default: dict[str, float]
+    cost_tuned: dict[str, float] | None
 
 
 def fit_classification_model(
     train_df: pd.DataFrame,
     test_df: pd.DataFrame,
     estimator,
-    drop_cols: list[str],
     feature_set: str,
     use_decision_function: bool = False,
-    skip_cv: bool = False,
-) -> tuple[Pipeline, dict[str, Any], np.ndarray, np.ndarray, np.ndarray]:
-    train_l, test_l = add_high_emitter_labels(train_df, test_df)
-    numeric, categorical = feature_column_lists(
-        train_l, drop_cols, feature_set=feature_set
-    )
-    prep = make_feature_pipeline(numeric, categorical)
-    pipe = Pipeline([("prep", prep), ("model", estimator)])
+    cv_max_rows: int | None = None,
+    tune_threshold: bool = True,
+) -> ClassificationFit:
+    """Fit on labeled training companies and evaluate on labeled held-out companies.
 
-    X_train, y_train = build_xy(
-        train_l, CLASSIFICATION_TARGET, drop_cols, feature_set=feature_set
-    )
-    X_test, y_test = build_xy(
-        test_l, CLASSIFICATION_TARGET, drop_cols, feature_set=feature_set
-    )
-    pipe.fit(X_train, y_train)
-
-    metrics: dict[str, Any] = {}
-    for name, X, y in [("train", X_train, y_train), ("test", X_test, y_test)]:
-        pred = pipe.predict(X)
-        score = _positive_scores(pipe, X, use_decision_function)
-        metrics[name] = classification_metrics(y, pred, score)
-
-    if skip_cv:
-        metrics["cv"] = {
-            "f1_mean": None,
-            "f1_std": None,
-            "skipped": True,
-            "reason": "RBF SVM cross-validation omitted for runtime; test metrics reported.",
-        }
-    else:
-        metrics["cv"] = grouped_classification_cv(
-            train_df, estimator, drop_cols, feature_set
-        )
+    Both frames must already carry High_Emitter_Flag (see add_high_emitter_labels).
+    """
+    X_train, y_train = build_xy(train_df, CLASSIFICATION_TARGET, feature_set)
+    X_test, y_test = build_xy(test_df, CLASSIFICATION_TARGET, feature_set)
+    pipe = make_model_pipeline(train_df, feature_set, estimator).fit(X_train, y_train)
 
     pred_test = pipe.predict(X_test)
-    score_test = _positive_scores(pipe, X_test, use_decision_function)
-    return pipe, metrics, y_test, pred_test, score_test
+    score_test = positive_scores(pipe, X_test, use_decision_function)
+    cv_summary, oof_true, oof_score = grouped_classification_cv(
+        train_df, estimator, feature_set, use_decision_function, cv_max_rows
+    )
+    metrics: dict[str, Any] = {
+        "train": classification_metrics(
+            y_train,
+            pipe.predict(X_train),
+            positive_scores(pipe, X_train, use_decision_function),
+        ),
+        "test": classification_metrics(y_test, pred_test, score_test),
+        "cv": cv_summary,
+    }
+
+    cost_tuned = None
+    if tune_threshold and score_test is not None and len(oof_score):
+        # Threshold chosen on out-of-fold training scores, then applied once to test.
+        cutoff = cost_minimizing_threshold(oof_true, oof_score)
+        tuned_pred = (score_test >= cutoff).astype(int)
+        cost_tuned = {"threshold": cutoff, **illustrative_cost(y_test, tuned_pred)}
+
+    return ClassificationFit(
+        pipe=pipe,
+        metrics=metrics,
+        y_test=y_test,
+        pred_test=pred_test,
+        score_test=score_test,
+        cost_default=illustrative_cost(y_test, pred_test),
+        cost_tuned=cost_tuned,
+    )
 
 
-def _positive_scores(
+def positive_scores(
     pipe: Pipeline, X: pd.DataFrame, use_decision_function: bool
 ) -> np.ndarray | None:
     model = pipe.named_steps["model"]
     if use_decision_function and hasattr(model, "decision_function"):
         return pipe.decision_function(X)
-    if hasattr(pipe, "predict_proba"):
+    if hasattr(model, "predict_proba"):
         return pipe.predict_proba(X)[:, 1]
     return None
 
 
-def save_correlation_plot(df: pd.DataFrame) -> dict[str, float]:
-    numeric = df.select_dtypes(include=[np.number])
-    if REGRESSION_TARGET not in numeric.columns:
-        return {}
-    corr = numeric.corr(numeric_only=True)[REGRESSION_TARGET].sort_values(
-        key=lambda s: s.abs(), ascending=False
-    )
-    corr = corr.drop(REGRESSION_TARGET, errors="ignore")
-    top = corr.head(12)
-
-    fig, ax = plt.subplots(figsize=(8, 5))
-    colors = ["#2ecc71" if v >= 0 else "#e74c3c" for v in top.values]
-    ax.barh(top.index[::-1], top.values[::-1], color=colors[::-1])
-    ax.set_xlabel("Pearson correlation with Carbon_Emission_tCO2e")
-    ax.set_title("Top numeric associations with emissions")
-    fig.tight_layout()
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    fig.savefig(RESULTS_DIR / "correlations_with_target.png", dpi=150)
-    plt.close(fig)
-    return {k: float(v) for k, v in top.items()}
-
-
-def save_regression_rmse_bars(results: dict[str, dict], feature_set: str) -> None:
-    names = []
-    rmses = []
-    for model_name, data in results.items():
-        if model_name.endswith("_unlimited"):
-            continue
-        names.append(model_name)
-        rmses.append(data["metrics"]["test"]["rmse"])
-
-    fig, ax = plt.subplots(figsize=(7, 4))
-    ax.bar(names, rmses, color="#3498db")
-    ax.set_ylabel("Test RMSE")
-    ax.set_title(f"Regression test RMSE — {feature_set} features")
-    ax.tick_params(axis="x", rotation=25)
-    fig.tight_layout()
-    fig.savefig(RESULTS_DIR / f"regression_rmse_{feature_set}.png", dpi=150)
-    plt.close(fig)
-
-
-def save_regression_scatter(
-    y_true: np.ndarray, y_pred: np.ndarray, title: str, filename: str
-) -> None:
-    fig, ax = plt.subplots(figsize=(6, 6))
-    ax.scatter(y_true, y_pred, alpha=0.4, edgecolors="k", linewidths=0.2, s=18)
-    lims = [min(y_true.min(), y_pred.min()), max(y_true.max(), y_pred.max())]
-    ax.plot(lims, lims, "r--", label="Ideal")
-    ax.set_xlabel("Actual tCO₂e")
-    ax.set_ylabel("Predicted")
-    ax.set_title(title)
-    ax.legend()
-    fig.tight_layout()
-    fig.savefig(RESULTS_DIR / filename, dpi=150)
-    plt.close(fig)
-
-
-def save_overfitting_bars(limited: dict, unlimited: dict, feature_set: str) -> None:
-    fig, ax = plt.subplots(figsize=(6, 4))
-    labels = ["Train R²", "Test R²"]
-    limited_vals = [limited["train"]["r2"], limited["test"]["r2"]]
-    unlimited_vals = [unlimited["train"]["r2"], unlimited["test"]["r2"]]
-    x = np.arange(len(labels))
-    w = 0.35
-    ax.bar(x - w / 2, limited_vals, w, label="Depth-limited tree")
-    ax.bar(x + w / 2, unlimited_vals, w, label="Unrestricted tree")
-    ax.set_xticks(x, labels)
-    ax.set_ylabel("R²")
-    ax.set_title(f"Tree overfitting — {feature_set} features")
-    ax.legend()
-    ax.set_ylim(0, 1.05)
-    fig.tight_layout()
-    fig.savefig(RESULTS_DIR / f"tree_overfitting_{feature_set}.png", dpi=150)
-    plt.close(fig)
-
-
-def save_feature_importance(
-    pipe: Pipeline, feature_set: str, model_label: str
+def permutation_importances(
+    pipe: Pipeline, X: pd.DataFrame, y: np.ndarray, scoring: str, top: int = 15
 ) -> list[tuple[str, float]]:
-    tree = pipe.named_steps["model"]
-    if not hasattr(tree, "feature_importances_"):
-        return []
-    prep = pipe.named_steps["prep"]
-    try:
-        names = prep.get_feature_names_out()
-    except Exception:
-        names = [f"f{i}" for i in range(len(tree.feature_importances_))]
-    imp = tree.feature_importances_
-    pairs = sorted(zip(names, imp), key=lambda x: x[1], reverse=True)[:15]
-
-    fig, ax = plt.subplots(figsize=(8, 5))
-    labels = [p[0][:40] for p in pairs][::-1]
-    vals = [p[1] for p in pairs][::-1]
-    ax.barh(labels, vals, color="#9b59b6")
-    ax.set_xlabel("Importance")
-    ax.set_title(f"{model_label} — top features ({feature_set})")
-    fig.tight_layout()
-    safe = model_label.lower().replace(" ", "_")
-    fig.savefig(RESULTS_DIR / f"feature_importance_{safe}_{feature_set}.png", dpi=150)
-    plt.close(fig)
-    return [(a, float(b)) for a, b in pairs[:10]]
-
-
-def save_confusion_matrix_plot(
-    y_true: np.ndarray, y_pred: np.ndarray, title: str, filename: str
-) -> None:
-    cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
-    fig, ax = plt.subplots(figsize=(5, 4))
-    im = ax.imshow(cm, cmap="Blues")
-    ax.set_xticks([0, 1], labels=["Pred 0", "Pred 1"])
-    ax.set_yticks([0, 1], labels=["True 0", "True 1"])
-    ax.set_xlabel("Predicted high emitter")
-    ax.set_ylabel("Actual")
-    ax.set_title(title)
-    for i in range(2):
-        for j in range(2):
-            ax.text(j, i, str(cm[i, j]), ha="center", va="center", color="black")
-    fig.colorbar(im, ax=ax, fraction=0.046)
-    fig.tight_layout()
-    fig.savefig(RESULTS_DIR / filename, dpi=150)
-    plt.close(fig)
-
-
-def save_roc_overlay(
-    curves: list[tuple[str, np.ndarray, np.ndarray]], feature_set: str
-) -> None:
-    fig, ax = plt.subplots(figsize=(6, 5))
-    for label, y_true, y_score in curves:
-        if len(np.unique(y_true)) < 2:
-            continue
-        fpr, tpr, _ = roc_curve(y_true, y_score)
-        ax.plot(fpr, tpr, label=label)
-    ax.plot([0, 1], [0, 1], "k--", label="Chance")
-    ax.set_xlabel("False positive rate")
-    ax.set_ylabel("True positive rate")
-    ax.set_title(f"ROC curves (test) — {feature_set}")
-    ax.legend(fontsize=8)
-    fig.tight_layout()
-    fig.savefig(RESULTS_DIR / f"classification_roc_{feature_set}.png", dpi=150)
-    plt.close(fig)
-
-
-def write_json(path_name: str, payload: dict) -> None:
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    (RESULTS_DIR / path_name).write_text(json.dumps(payload, indent=2))
+    """Drop in held-out score when one input column is shuffled (largest first)."""
+    result = permutation_importance(
+        pipe,
+        X,
+        y,
+        scoring=scoring,
+        n_repeats=PERMUTATION_REPEATS,
+        random_state=RANDOM_STATE,
+        n_jobs=-1,
+    )
+    pairs = sorted(
+        zip(X.columns, result.importances_mean), key=lambda p: p[1], reverse=True
+    )
+    return [(name, float(value)) for name, value in pairs[:top]]

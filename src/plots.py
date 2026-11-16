@@ -1,0 +1,160 @@
+"""Figure and JSON writers. Everything lands in results/."""
+
+from __future__ import annotations
+
+import json
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from sklearn.metrics import confusion_matrix, roc_curve  # noqa: E402
+
+from src.config import LEAKAGE_COLS, REGRESSION_TARGET, RESULTS_DIR  # noqa: E402
+
+
+def _save(fig, filename: str) -> None:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(RESULTS_DIR / filename, dpi=150)
+    plt.close(fig)
+
+
+def write_json(filename: str, payload: dict) -> None:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    (RESULTS_DIR / filename).write_text(json.dumps(payload, indent=2))
+
+
+def save_correlation_plot(df: pd.DataFrame) -> dict[str, float]:
+    """Top numeric correlations with emissions (target-derived columns excluded)."""
+    numeric = df.select_dtypes(include=[np.number])
+    if REGRESSION_TARGET not in numeric.columns:
+        return {}
+    excluded = [c for c in LEAKAGE_COLS if c in numeric.columns]
+    corr = numeric.corr()[REGRESSION_TARGET].drop(excluded).dropna()
+    top = corr.sort_values(key=lambda s: s.abs(), ascending=False).head(12)
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+    colors = ["#2ecc71" if v >= 0 else "#e74c3c" for v in top.values]
+    ax.barh(top.index[::-1], top.values[::-1], color=colors[::-1])
+    ax.set_xlabel(f"Pearson correlation with {REGRESSION_TARGET}")
+    ax.set_title("Top numeric associations with emissions")
+    _save(fig, "correlations_with_target.png")
+    return {k: float(v) for k, v in top.items()}
+
+
+def save_regression_rmse_bars(models: dict[str, dict], feature_set: str) -> None:
+    names = [n for n in models if not n.endswith("_unlimited")]
+    rmses = [models[n]["metrics"]["test"]["rmse"] for n in names]
+    colors = ["#95a5a6" if n.startswith("baseline") else "#3498db" for n in names]
+
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.bar(names, rmses, color=colors)
+    ax.set_ylabel("Test RMSE (tCO₂e)")
+    ax.set_title(f"Regression test RMSE — {feature_set} features")
+    ax.tick_params(axis="x", rotation=25)
+    _save(fig, f"regression_rmse_{feature_set}.png")
+
+
+def save_regression_scatter(
+    y_true: np.ndarray, y_pred: np.ndarray, title: str, filename: str
+) -> None:
+    fig, ax = plt.subplots(figsize=(6, 6))
+    ax.scatter(y_true, y_pred, alpha=0.4, edgecolors="k", linewidths=0.2, s=18)
+    lims = [min(y_true.min(), y_pred.min()), max(y_true.max(), y_pred.max())]
+    ax.plot(lims, lims, "r--", label="Ideal")
+    ax.set_xlabel("Actual tCO₂e")
+    ax.set_ylabel("Predicted tCO₂e")
+    ax.set_title(title)
+    ax.legend()
+    _save(fig, filename)
+
+
+def save_overfitting_bars(limited: dict, unlimited: dict, feature_set: str) -> None:
+    labels = ["Train R²", "Test R²"]
+    limited_vals = [limited["train"]["r2"], limited["test"]["r2"]]
+    unlimited_vals = [unlimited["train"]["r2"], unlimited["test"]["r2"]]
+    x = np.arange(len(labels))
+    w = 0.35
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.bar(x - w / 2, limited_vals, w, label="Tuned tree")
+    ax.bar(x + w / 2, unlimited_vals, w, label="Unrestricted tree")
+    ax.axhline(0, color="k", linewidth=0.6)
+    ax.set_xticks(x, labels)
+    ax.set_ylabel("R²")
+    ax.set_title(f"Tree overfitting — {feature_set} features")
+    ax.legend()
+    ax.set_ylim(min(0, *limited_vals, *unlimited_vals) - 0.05, 1.05)
+    _save(fig, f"tree_overfitting_{feature_set}.png")
+
+
+def save_importance_plot(
+    pairs: list[tuple[str, float]], title: str, xlabel: str, filename: str
+) -> None:
+    if not pairs:
+        return
+    labels = [name[:40] for name, _ in pairs][::-1]
+    values = [value for _, value in pairs][::-1]
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.barh(labels, values, color="#9b59b6")
+    ax.set_xlabel(xlabel)
+    ax.set_title(title)
+    _save(fig, filename)
+
+
+def save_confusion_matrix_plot(
+    y_true: np.ndarray, y_pred: np.ndarray, title: str, filename: str
+) -> None:
+    cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
+    fig, ax = plt.subplots(figsize=(5, 4))
+    im = ax.imshow(cm, cmap="Blues")
+    ax.set_xticks([0, 1], labels=["Pred 0", "Pred 1"])
+    ax.set_yticks([0, 1], labels=["True 0", "True 1"])
+    ax.set_xlabel("Predicted high emitter")
+    ax.set_ylabel("Actual")
+    ax.set_title(title)
+    for i in range(2):
+        for j in range(2):
+            color = "white" if cm[i, j] > cm.max() / 2 else "black"
+            ax.text(j, i, str(cm[i, j]), ha="center", va="center", color=color)
+    fig.colorbar(im, ax=ax, fraction=0.046)
+    _save(fig, filename)
+
+
+def save_roc_overlay(
+    curves: list[tuple[str, np.ndarray, np.ndarray]], feature_set: str
+) -> None:
+    fig, ax = plt.subplots(figsize=(6, 5))
+    for label, y_true, y_score in curves:
+        if len(np.unique(y_true)) < 2:
+            continue
+        fpr, tpr, _ = roc_curve(y_true, y_score)
+        ax.plot(fpr, tpr, label=label)
+    ax.plot([0, 1], [0, 1], "k--", label="Chance")
+    ax.set_xlabel("False positive rate")
+    ax.set_ylabel("True positive rate")
+    ax.set_title(f"ROC curves (test) — {feature_set}")
+    ax.legend(fontsize=8)
+    _save(fig, f"classification_roc_{feature_set}.png")
+
+
+def save_kmeans_plot(
+    k_values: list[int], inertias: list[float], silhouettes: list[float], chosen_k: int
+) -> None:
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
+    ax1.plot(k_values, inertias, marker="o")
+    ax1.set_xlabel("Number of clusters (k)")
+    ax1.set_ylabel("Inertia")
+    ax1.set_title("Elbow")
+    ax2.plot(k_values, silhouettes, marker="o", color="#e67e22")
+    ax2.axvline(chosen_k, color="k", linestyle="--", linewidth=0.8, label=f"chosen k={chosen_k}")
+    ax2.set_xlabel("Number of clusters (k)")
+    ax2.set_ylabel("Mean silhouette")
+    ax2.set_title("Silhouette")
+    ax2.legend()
+    fig.suptitle("K-means on company-average features (emissions and energy held out)")
+    _save(fig, "kmeans_elbow.png")
