@@ -6,7 +6,7 @@ __pycache__/
 venv/
 .env
 
-# Data (download Green Miles from Kaggle into data/raw/)
+# Data (download the Kaggle CSV into data/raw/; see data/raw/README.md)
 data/raw/*.csv
 !data/raw/.gitkeep
 !data/raw/README.md
@@ -29,3 +29,6 @@ report/
 .DS_Store
 .idea/
 .vscode/
+
+# Test cache
+.pytest_cache/
