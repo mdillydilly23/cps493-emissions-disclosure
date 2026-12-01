@@ -1,4 +1,4 @@
-"""Task B: flag high-emitter days (emissions above the training 75th percentile)."""
+"""Task B: flag company-years that are high emitters inside their own sector."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from src.config import (
 )
 from src.evaluation import fit_classification_model, permutation_importances, tune_tree
 from src.plots import save_confusion_matrix_plot, save_importance_plot, save_roc_overlay
-from src.preprocess import add_high_emitter_labels, build_xy
+from src.preprocess import add_sector_relative_targets, build_xy
 
 
 @dataclass
@@ -71,7 +71,7 @@ def classification_models(tree_params: dict) -> list[ModelSpec]:
 
 
 def run_all_feature_sets(train_df: pd.DataFrame, test_df: pd.DataFrame) -> dict:
-    train_l, test_l = add_high_emitter_labels(train_df, test_df)
+    train_l, test_l = add_sector_relative_targets(train_df, test_df)
     all_results: dict = {}
 
     for feature_set in FEATURE_SETS:

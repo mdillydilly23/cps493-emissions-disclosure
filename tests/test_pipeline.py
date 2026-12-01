@@ -6,10 +6,13 @@ import pytest
 from src.cluster_companies import company_features, run_kmeans
 from src.config import (
     COMPANY_COL,
-    DISCLOSURE_DROP_COLS,
     FEATURE_SETS,
+    INTENSITY_COL,
     LEAKAGE_COLS,
+    MANUFACTURING_SECTOR,
     REGRESSION_TARGET,
+    RETAIL_SECTOR,
+    YEAR_COL,
 )
 from src.diagnostics import data_diagnostics
 from src.evaluation import cost_minimizing_threshold, illustrative_cost
@@ -26,20 +29,33 @@ def split(df):
 
 def test_regression_end_to_end(split, results_in_tmp):
     out = run_reg(*split)
-    json.dumps(out)  # must be serializable
+    json.dumps(out)
     for feature_set in FEATURE_SETS:
         models = out["feature_sets"][feature_set]
         assert {"baseline_mean", "linear_regression", "random_forest"} <= set(models)
         for name in ("baseline_mean", "linear_regression"):
-            assert {"train", "test", "cv"} <= set(models[name]["metrics"])
+            assert {"train", "test", "cv", "test_by_sector"} <= set(models[name]["metrics"])
         assert models["tree_best_params"]
-    # Emissions are driven by non-renewable energy, so the operational linear model
-    # must clearly beat the mean baseline.
+        assert RETAIL_SECTOR in models["linear_regression"]["metrics"]["test_by_sector"]
     operational = out["feature_sets"]["operational"]
     assert (
         operational["linear_regression"]["metrics"]["test"]["rmse"]
-        < 0.7 * operational["baseline_mean"]["metrics"]["test"]["rmse"]
+        < operational["baseline_mean"]["metrics"]["test"]["rmse"]
     )
+    contrast = out["sector_linear_contrast"]
+    manufacturing = {row["feature"] for row in contrast[MANUFACTURING_SECTOR]["coefficients"][:8]}
+    retail = {row["feature"] for row in contrast[RETAIL_SECTOR]["coefficients"][:8]}
+    assert manufacturing & {
+        "Fuel_Consumption_GJ",
+        "Thermal_Efficiency_Percent",
+        "Process_Throughput_Tonnes",
+        "Recycled_Input_Share",
+    }
+    assert retail & {
+        "Purchased_Electricity_MWh",
+        "Renewable_Electricity_Share",
+        "Floor_Area_m2",
+    }
     assert (results_in_tmp / "regression_rmse_operational.png").exists()
 
 
@@ -70,32 +86,48 @@ def test_cost_threshold_prefers_catching_positives():
     assert cost["false_negatives"] == 0 and cost["illustrative_cost"] == 1
 
 
-def test_lag_features_only_use_earlier_days(df):
+def test_lag_features_only_use_earlier_years(df):
     lagged, lag_cols = add_lag_features(df)
+    assert lag_cols == ["Intensity_Lag_1y"]
     assert not lagged[lag_cols].isna().any().any()
     company = lagged[COMPANY_COL].iloc[0]
-    original = df[df[COMPANY_COL] == company].sort_values("Date")[REGRESSION_TARGET]
-    rows = lagged[lagged[COMPANY_COL] == company]
-    assert np.allclose(rows["Emissions_Lag_1d"], original.shift(1).loc[rows.index])
+    original = df[df[COMPANY_COL] == company].sort_values(YEAR_COL)
+    rows = lagged[lagged[COMPANY_COL] == company].sort_values(YEAR_COL)
+    assert np.allclose(
+        rows["Intensity_Lag_1y"].to_numpy(),
+        original[INTENSITY_COL].shift(1).to_numpy()[1:],
+    )
 
 
 def test_temporal_check_reports_lagged_and_unlagged_models(df):
     out = run_temporal_check(df)
     json.dumps(out)
+    assert "skipped" not in out
     assert {"baseline_mean", "linear_regression_with_lags"} <= set(out["test_metrics"])
 
 
-def test_kmeans_holds_out_emissions_and_energy(df, results_in_tmp):
-    features = set(company_features(df).columns) - {"mean_emissions"}
-    assert not features & {*LEAKAGE_COLS, *DISCLOSURE_DROP_COLS}
+def test_kmeans_holds_out_sector_labels_and_emissions(df, results_in_tmp):
+    frame = company_features(df)
+    features = set(frame.columns) - {"mean_emissions", "sector", "industry", COMPANY_COL}
+    assert not features & set(LEAKAGE_COLS)
+    assert "Sector" not in features
     out = run_kmeans(df)
     json.dumps(out)
     assert str(out["chosen_k"]) in out["silhouette_by_k"]
     assert sum(c["n_companies"] for c in out["cluster_summary"]) == out["n_companies"]
+    assert out["sector_purity"] > 0.8
+    within = out["within_heavy_manufacturing"]
+    assert within["n_companies"] == df.loc[df["Sector"] == MANUFACTURING_SECTOR, COMPANY_COL].nunique()
+    assert (results_in_tmp / "kmeans_elbow.png").exists()
+    assert (results_in_tmp / "kmeans_elbow_heavy_manufacturing.png").exists()
 
 
-def test_diagnostics_detect_target_derived_tax(df):
+def test_diagnostics_describe_sector_gap_and_feature_count(df):
     out = data_diagnostics(df)
     json.dumps(out)
-    assert 20 <= out["carbon_tax_per_tonne"]["min"] <= out["carbon_tax_per_tonne"]["max"] <= 50
-    assert out["mean_distinct_values_per_company"]["Sector"] == 1.0
+    assert out["n_features_operational"] >= 50
+    assert out["sector_nunique_per_company_max"] == 1
+    assert out["industry_nunique_per_company_max"] == 1
+    assert out["manufacturing_to_retail_intensity_ratio"] >= 10
+    assert out["max_abs_feature_correlation"] < 0.90
+    assert sum(out["features_by_group"].values()) == out["n_features_operational"]

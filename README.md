@@ -4,34 +4,53 @@
 
 **CPS493-01 / CPS536-01 · Machine Learning · SUNY New Paltz**
 
-Predict daily **carbon emissions (tCO₂e)** from operational and ESG-style features (regression), and flag **high-emitter** days (classification). The question behind it: how well can emissions be estimated from what a company discloses, without direct energy measurements?
-
 **Author:** Mitchell Davis
+
+Given scale, energy, activity, logistics, management, workforce, and financial features, can we predict whether a company is carbon-intensive **relative to its own sector**?
+
+A steel mill and a retailer are not on the same scale. Absolute tonnes would call the mill a high emitter and the retailer a low one even when each is typical for its business. The regression target is log emissions intensity (scope 1 + scope 2, per million USD of revenue) minus the **training** median intensity in that company's sector. The classification target flags a company-year above the **training** 75th percentile **inside its sector**.
 
 ---
 
 ## Dataset
 
-[Carbon Emission Forecasting Dataset](https://www.kaggle.com/datasets/freshersstaff/carbon-emission-forecasting-dataset) (Kaggle).
+The modeling file is `data/raw/sector_company_year.csv`. It is a constructed teaching dataset, not a set of real filings. Company names are fictional. Sector levels follow published orders of magnitude: process industries and power generation are far more carbon-intensive per dollar of revenue than retail or software, and the four regional grid factors span roughly 0.25 to 0.70 tCO2e per MWh. Those factors are external. They are not computed from the company's own emissions.
 
-| | Full file (local) | Sample (repo) |
-|--|-------------------|---------------|
-| Path | `data/raw/carbon_emission.csv` | `data/raw/carbon_emission_sample.csv` |
-| Scale | 18,250 daily rows, 50 companies (2024) | 20 illustrative rows |
+Rebuild it with:
 
-Download steps are in [`data/raw/README.md`](data/raw/README.md). The full CSV is gitignored (Kaggle license); scripts fall back to the sample only when the full file is missing.
+```bash
+python scripts/build_sector_dataset.py
+```
 
-### What the data actually is
+| | |
+|--|--|
+| Rows | 720 company-years (144 companies, 2020–2024) |
+| Sectors | Heavy Manufacturing, Retail, Energy, Transport, Agriculture, Information Technology |
+| Industries | 3 per sector, constant for each company |
+| Features | 60, in the groups below |
+| Dictionary | `data/feature_dictionary.csv` |
 
-The pipeline runs a set of checks on the data (`src/diagnostics.py`, saved under `data_diagnostics` in the results). They show the dataset is synthetic, and that shapes how every result below should be read:
+Each company has one sector and one industry on every row. Activity that is not part of that business is 0 (a retailer has no process throughput; a mill has no data-center IT load). Zero means "not this business," and `Sector` is what tells a model which zeros are structural.
 
-| Check | Value | What it means |
-|-------|-------|---------------|
-| `Carbon_Tax_USD` ÷ emissions | always between 20.0 and 50.0 | The tax is computed from the target. It is **excluded from every feature set** as leakage. |
-| Emissions ÷ non-renewable kWh | always between 0.0003 and 0.0005 | Emissions are non-renewable energy times a random factor. That one column explains most of the target. |
-| Spread of emissions across all rows vs. across company averages | 14.48 vs. 0.67 tCO₂e | Companies are nearly interchangeable; almost all variation is day-to-day noise. |
-| Day-to-day autocorrelation within a company | 0.01 | No time-series signal: yesterday says nothing about today. |
-| Distinct `Industry_Sectors` values per company | 4 | Assigned per row, not per company. |
+### Feature groups
+
+The operational set uses all 60. The disclosure set drops the physical quantities (electricity, fuel, throughput, freight, generation, vehicle kilometers, land, livestock, and the other columns in `DISCLOSURE_DROP_COLS` in `src/config.py`). Rates, targets, and workforce fields stay.
+
+| Group | What it holds |
+|--|--|
+| Context | Sector, industry, region, year, age, listing |
+| Scale | Revenue, employees, assets, sites, floor area |
+| Energy | Purchased electricity, fuel, renewable share, on-site generation, grid factor, price, steam |
+| Activity | Process throughput, efficiency, materials, freight, transport, generation, IT load, farmland |
+| Logistics | Suppliers, distance, inventory turnover, cold chain |
+| Management | Targets, assurance, strategy spend, internal carbon price, board oversight |
+| Workforce | Management mix, injuries, training, turnover, union coverage, local sourcing |
+| Financial | Margin, capex, R&D, debt, environmental capex |
+| Other environment | Water, waste, recycling share |
+
+No feature is a scope total, an emissions intensity, a carbon tax computed from emissions, or a product of two columns already in the set. Numeric features are kept below a pairwise absolute correlation of 0.90 so the columns are not copies of each other.
+
+The earlier Kaggle daily file can still sit in `data/raw/carbon_emission.csv`. The pipeline does not read it. In that file every sector had the same average emissions, and the industry label changed inside each company, so a mill and a retailer could not be compared.
 
 ---
 
@@ -43,11 +62,7 @@ Tested on Python 3.14.
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-Run everything (about a minute on the full file):
-
-```bash
+python scripts/build_sector_dataset.py
 python scripts/run_preliminary.py
 ```
 
@@ -64,60 +79,22 @@ pytest
 
 | Task | Target | Models |
 |------|--------|--------|
-| **A — Regression** | `Carbon_Emission_tCO2e` | Mean baseline; linear regression; tuned and unrestricted decision trees; random forest; gradient boosting |
+| **A — Regression** | `Log_Intensity_Vs_Sector` | Mean baseline; linear regression; tuned and unrestricted decision trees; random forest; gradient boosting |
 | **B — Classification** | `High_Emitter_Flag` | Stratified-random baseline; logistic regression; linear and RBF SVM; tuned decision tree; random forest; gradient boosting |
 
-- **Two feature sets.** *Operational* uses every permitted predictor, including direct energy measurements. *Disclosure* removes the four energy columns, leaving production, logistics and ESG-style fields.
-- **High-emitter label.** `1` when emissions exceed the 75th percentile **of the training split**. In cross-validation the threshold is recomputed inside each fold.
-- **Evaluation split.** `GroupShuffleSplit` on `Company_ID`: 40 companies train, 10 are held out, so no test day comes from a company seen in training.
-- **Cross-validation.** `GroupKFold` (k=5) on the training companies. The RBF SVM's CV uses a 5,000-row subsample.
-- **Tuning.** Tree depth and leaf size are chosen by grouped CV over a small grid (`TREE_PARAM_GRID` in `src/config.py`).
-- **Preprocessing.** Median imputation + scaling for numeric columns, one-hot encoding for text columns, all fit on training data inside each sklearn pipeline.
+- **Two feature sets.** Operational uses all 60 predictors. Disclosure removes the physical energy and activity quantities.
+- **High-emitter label.** `1` when intensity exceeds the 75th percentile of **training companies in the same sector**. In cross-validation the cut is recomputed inside each fold.
+- **Evaluation split.** 20% of companies are held out **inside each sector**, so every sector has unseen companies and no test row shares a company with training.
+- **Cross-validation.** Five company folds. Each fold holds out companies from every sector.
+- **Tuning.** Tree depth and leaf size are chosen by that grouped CV (`TREE_PARAM_GRID` in `src/config.py`).
+- **Sector contrast.** A separate linear regression for Heavy Manufacturing and for Retail, using only columns that move inside a company. That is where fuel and efficiency can show up for a mill, and electricity, renewable share, and floor area for a retailer.
+- **Preprocessing.** Median imputation and scaling for numeric columns, one-hot encoding for text columns, fit on training data inside each sklearn pipeline. Structural zeros are already 0; they are not filled with another sector's median.
 - **Feature importance.** Permutation importance on the held-out companies.
-- **Cost-aware threshold.** A missed high-emitter day is weighted 5× a false alarm. The decision threshold that minimizes this cost is chosen on out-of-fold training scores and applied once to the test set.
+- **Cost-aware threshold.** A missed high-emitter company-year is weighted 5× a false alarm. The threshold is chosen on out-of-fold training scores and applied once to the test set.
 
 ### Leakage rules
 
-Never model inputs, in any feature set (`LEAKAGE_COLS` in `src/config.py`): `Carbon_Emission_tCO2e`, `High_Emitter_Flag`, and `Carbon_Tax_USD`. `Company_ID` and `Date` are used for splitting only. `tests/test_preprocess.py` enforces this.
-
----
-
-## Results
-
-Full file, 10 held-out companies (3,650 test rows). Full numbers, including train and CV scores, are in `results/model_comparison.json`.
-
-### Regression (test RMSE in tCO₂e, R²)
-
-| Model | Operational | Disclosure |
-|-------|-------------|------------|
-| Mean baseline | 14.35, 0.000 | 14.35, 0.000 |
-| Linear regression | **5.08, 0.875** | **12.77, 0.207** |
-| Tuned decision tree | 5.14, 0.872 | 12.77, 0.207 |
-| Unrestricted decision tree | 7.24, 0.745 | 18.24, −0.617 |
-| Random forest | 5.17, 0.870 | 12.83, 0.199 |
-| Gradient boosting | 5.14, 0.872 | 12.80, 0.204 |
-
-### Classification (test F1, ROC-AUC)
-
-| Model | Operational | Disclosure |
-|-------|-------------|------------|
-| Stratified-random baseline | 0.236, 0.490 | 0.236, 0.490 |
-| Logistic regression | 0.812, 0.967 | **0.539, 0.754** |
-| Linear SVM | **0.813, 0.967** | 0.538, 0.754 |
-| RBF SVM | 0.805, 0.961 | 0.524, 0.745 |
-| Tuned decision tree | 0.798, 0.961 | 0.533, 0.749 |
-| Random forest | 0.811, 0.966 | 0.526, 0.751 |
-| Gradient boosting | 0.807, 0.965 | 0.532, 0.750 |
-
-### What the results say
-
-- **With energy data, emissions are easy to estimate; without it, they mostly are not.** Removing the energy columns raises the best RMSE from 5.08 to 12.77, only 11% better than always predicting the mean.
-- **Model choice barely matters.** Linear models match the ensembles on both feature sets, which fits a target built as one column times random noise. The remaining error is noise no model can recover.
-- **The unrestricted tree overfits badly**: perfect on training data, worse than the mean baseline on held-out companies in the disclosure set.
-- **In the disclosure set, one field does the work.** `Expected_Renewable_Share_Percent` is the only column with meaningful permutation importance; it is an indirect view of the energy mix.
-- **Tuning the decision threshold lowers the illustrative cost** for every model, for example from 753 to 580 for operational logistic regression.
-- **Lagged emissions add nothing.** Training on January–October and testing on November–December, linear regression scores RMSE 12.53 both with and without each company's recent emissions as features. This dataset supports per-day estimation, not forecasting.
-- **Companies do not form meaningful clusters.** K-means on company averages (emissions and energy held out) picks k=3 by silhouette, but the best silhouette is only 0.13 and the clusters' mean emissions differ by under 1 tCO₂e.
+Never model inputs (`LEAKAGE_COLS` in `src/config.py`): `Scope1_tCO2e`, `Scope2_tCO2e`, `Operational_tCO2e`, `Emissions_Intensity`, `Log_Intensity_Vs_Sector`, and `High_Emitter_Flag`. `Company_ID` and `Company_Name` are identifiers. `tests/test_preprocess.py` enforces this.
 
 ---
 
@@ -125,16 +102,15 @@ Full file, 10 held-out companies (3,650 test rows). Full numbers, including trai
 
 | File | Description |
 |------|-------------|
-| `model_comparison.json` | Everything: diagnostics, both tasks and feature sets, temporal check, k-means |
-| `kmeans_summary.json` | Clustering summary on its own |
-| `correlations_with_target.png` | Strongest numeric correlations with emissions |
+| `model_comparison.json` | Diagnostics, both tasks and feature sets, per-sector test metrics, sector contrast, temporal check, k-means |
+| `kmeans_summary.json` | Clustering summary, including a second fit inside Heavy Manufacturing |
+| `correlations_with_target.png` | Strongest numeric correlations with emissions intensity |
 | `regression_rmse_*.png`, `regression_scatter_*.png`, `tree_overfitting_*.png` | Regression figures per feature set |
 | `classification_cm_*.png`, `classification_roc_*.png` | Confusion matrices and ROC overlays |
 | `feature_importance_*.png` | Permutation importance of the tuned trees |
-| `kmeans_elbow.png` | Inertia and silhouette by k |
-| `regression_metrics.json`, `classification_metrics.json`, `regression_test_scatter.png`, `classification_confusion_matrix.png`, `classification_roc.png` | Single-model copies under the names the written report uses |
+| `kmeans_elbow.png`, `kmeans_elbow_heavy_manufacturing.png` | Inertia and silhouette |
 
-`results/` is gitignored; run the script to regenerate it.
+`results/` is gitignored. Run `python scripts/run_preliminary.py` to regenerate it. The numbers in that JSON are the results; this README does not copy them.
 
 ---
 
@@ -142,24 +118,19 @@ Full file, 10 held-out companies (3,650 test rows). Full numbers, including trai
 
 | Path | Role |
 |------|------|
-| `src/config.py` | Paths, targets, leakage list, feature sets, seeds, grids |
-| `src/load_data.py` | Resolve sample vs. full CSV; normalize the Kaggle target name |
-| `src/preprocess.py` | Cleaning, feature selection, company-level split, sklearn preprocessing |
+| `src/config.py` | Paths, the 60 features by group, leakage, seeds |
+| `src/dataset.py` | Builds and checks the company-year file |
+| `scripts/build_sector_dataset.py` | Writes the CSV and `data/feature_dictionary.csv` |
+| `src/load_data.py` | Load the company-year CSV |
+| `src/preprocess.py` | Cleaning, feature selection, within-sector split and targets |
 | `src/evaluation.py` | Metrics, grouped CV, tree tuning, cost threshold, permutation importance |
-| `src/train_regression.py` | Task A |
+| `src/train_regression.py` | Task A, plus the manufacturing and retail linear contrast |
 | `src/train_classification.py` | Task B |
-| `src/temporal.py` | Time-split check with lagged emissions |
-| `src/cluster_companies.py` | K-means on company averages |
-| `src/diagnostics.py` | Data-generation checks |
+| `src/temporal.py` | Year split with previous-year intensity |
+| `src/cluster_companies.py` | K-means with sector labels held out |
+| `src/diagnostics.py` | Feature count, correlation, sector gap |
 | `src/plots.py` | Figures and JSON output |
 | `scripts/run_preliminary.py` | Runs everything on one shared train/test split |
-| `scripts/installcheck.py` | Prints installed library versions |
-| `tests/` | pytest suite on a small synthetic frame (no Kaggle download needed) |
+| `tests/` | pytest, including the 50-feature and within-sector checks |
 
-The written report, Word brief and slides are kept in a local `report/` folder that is not published; their extra dependencies are listed in `requirements-report.txt`.
-
----
-
-## Note on dataset choice
-
-An early draft used [Green Miles](https://www.kaggle.com/datasets/chaitanyajamble/green-milescorporate-logistics-and-carbon-emissions). The listing describes thousands of companies, but the published download was only about 25 rows embedded in a `README.md`. This project uses Carbon Emission Forecasting instead for enough rows to support company-level train/test evaluation.
+The written report and slides stay in a local `report/` folder that is not published.

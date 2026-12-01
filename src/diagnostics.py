@@ -1,59 +1,47 @@
-"""Checks on how the dataset was generated. These shape how results should be read."""
+"""Checks that the company-year file is usable for a within-sector comparison."""
 
 from __future__ import annotations
 
 import pandas as pd
 
-from src.config import COMPANY_COL, DATE_COL, REGRESSION_TARGET
-
-TAX_COL = "Carbon_Tax_USD"
-NONRENEWABLE_COL = "NonRenewable_Energy_Consumption_kWh"
-
-
-def _ratio_summary(numerator: pd.Series, denominator: pd.Series) -> dict[str, float]:
-    ratio = (numerator / denominator.where(denominator != 0)).dropna()
-    return {
-        "min": float(ratio.min()),
-        "max": float(ratio.max()),
-        "mean": float(ratio.mean()),
-        "std": float(ratio.std()),
-    }
+from src.config import (
+    COMPANY_COL,
+    FEATURE_GROUPS,
+    FEATURE_SET_DISCLOSURE,
+    FEATURE_SET_OPERATIONAL,
+    INDUSTRY_COL,
+    INTENSITY_COL,
+    MANUFACTURING_SECTOR,
+    OPERATIONAL_COL,
+    RETAIL_SECTOR,
+    SECTOR_COL,
+)
+from src.dataset import top_correlations
+from src.preprocess import feature_columns
 
 
 def data_diagnostics(df: pd.DataFrame) -> dict:
-    y = df[REGRESSION_TARGET]
-    company_means = df.groupby(COMPANY_COL)[REGRESSION_TARGET].mean()
-    out: dict = {
+    features = feature_columns(df, FEATURE_SET_OPERATIONAL)
+    pairs = top_correlations(df, k=1)
+    intensity = df.groupby(SECTOR_COL)[INTENSITY_COL].median()
+    tonnes = df.groupby(SECTOR_COL)[OPERATIONAL_COL].median()
+    manufacturing = float(intensity[MANUFACTURING_SECTOR])
+    retail = float(intensity[RETAIL_SECTOR])
+    return {
         "n_rows": int(len(df)),
         "n_companies": int(df[COMPANY_COL].nunique()),
-        "missing_values": int(df.isna().sum().sum()),
-        "emissions_std_all_rows": float(y.std()),
-        # Small relative to the row-level spread => companies are near-interchangeable.
-        "emissions_std_between_company_means": float(company_means.std()),
+        "n_features_operational": len(features),
+        "n_features_disclosure": len(feature_columns(df, FEATURE_SET_DISCLOSURE)),
+        "features_by_group": {group: len(columns) for group, columns in FEATURE_GROUPS.items()},
+        "max_abs_feature_correlation": pairs[0][2],
+        "max_abs_feature_correlation_pair": [pairs[0][0], pairs[0][1]],
+        "sector_nunique_per_company_max": int(df.groupby(COMPANY_COL)[SECTOR_COL].nunique().max()),
+        "industry_nunique_per_company_max": int(
+            df.groupby(COMPANY_COL)[INDUSTRY_COL].nunique().max()
+        ),
+        "intensity_median_by_sector": {str(sector): float(value) for sector, value in intensity.items()},
+        "operational_median_tonnes_by_sector": {
+            str(sector): float(value) for sector, value in tonnes.items()
+        },
+        "manufacturing_to_retail_intensity_ratio": manufacturing / retail,
     }
-
-    # A tightly bounded ratio means the column is the target times a random rate.
-    if TAX_COL in df.columns:
-        out["carbon_tax_per_tonne"] = _ratio_summary(df[TAX_COL], y)
-    if NONRENEWABLE_COL in df.columns:
-        out["emissions_per_nonrenewable_kwh"] = _ratio_summary(y, df[NONRENEWABLE_COL])
-
-    # Day-to-day persistence within a company; near zero means no time-series signal.
-    if DATE_COL in df.columns:
-        ordered = df.sort_values([COMPANY_COL, DATE_COL])
-        lagged = ordered.groupby(COMPANY_COL)[REGRESSION_TARGET].shift(1)
-        if lagged.notna().sum() > 2:
-            out["emissions_lag1_autocorrelation"] = float(
-                ordered[REGRESSION_TARGET].corr(lagged)
-            )
-
-    # Text attributes that change within a company are per-row, not company traits.
-    text_cols = [
-        c
-        for c in df.columns
-        if c not in (COMPANY_COL, DATE_COL) and not pd.api.types.is_numeric_dtype(df[c])
-    ]
-    out["mean_distinct_values_per_company"] = {
-        c: float(df.groupby(COMPANY_COL)[c].nunique().mean()) for c in text_cols
-    }
-    return out

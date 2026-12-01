@@ -13,7 +13,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from sklearn.metrics import confusion_matrix, roc_curve  # noqa: E402
 
-from src.config import LEAKAGE_COLS, REGRESSION_TARGET, RESULTS_DIR  # noqa: E402
+from src.config import INTENSITY_COL, LEAKAGE_COLS, RESULTS_DIR  # noqa: E402
 
 
 def _save(fig, filename: str) -> None:
@@ -29,21 +29,21 @@ def write_json(filename: str, payload: dict) -> None:
 
 
 def save_correlation_plot(df: pd.DataFrame) -> dict[str, float]:
-    """Top numeric correlations with emissions (target-derived columns excluded)."""
+    """Top numeric correlations with emissions intensity (leakage columns excluded)."""
     numeric = df.select_dtypes(include=[np.number])
-    if REGRESSION_TARGET not in numeric.columns:
+    if INTENSITY_COL not in numeric.columns:
         return {}
     excluded = [c for c in LEAKAGE_COLS if c in numeric.columns]
-    corr = numeric.corr()[REGRESSION_TARGET].drop(excluded).dropna()
+    corr = numeric.corr()[INTENSITY_COL].drop(labels=excluded, errors="ignore").dropna()
     top = corr.sort_values(key=lambda s: s.abs(), ascending=False).head(12)
 
     fig, ax = plt.subplots(figsize=(8, 5))
     colors = ["#2ecc71" if v >= 0 else "#e74c3c" for v in top.values]
     ax.barh(top.index[::-1], top.values[::-1], color=colors[::-1])
-    ax.set_xlabel(f"Pearson correlation with {REGRESSION_TARGET}")
-    ax.set_title("Top numeric associations with emissions")
+    ax.set_xlabel("Pearson correlation with emissions intensity")
+    ax.set_title("Top numeric associations with emissions intensity")
     _save(fig, "correlations_with_target.png")
-    return {k: float(v) for k, v in top.items()}
+    return {str(k): float(v) for k, v in top.items()}
 
 
 def save_regression_rmse_bars(models: dict[str, dict], feature_set: str) -> None:
@@ -53,7 +53,7 @@ def save_regression_rmse_bars(models: dict[str, dict], feature_set: str) -> None
 
     fig, ax = plt.subplots(figsize=(8, 4))
     ax.bar(names, rmses, color=colors)
-    ax.set_ylabel("Test RMSE (tCO₂e)")
+    ax.set_ylabel("Test RMSE (log intensity vs sector)")
     ax.set_title(f"Regression test RMSE — {feature_set} features")
     ax.tick_params(axis="x", rotation=25)
     _save(fig, f"regression_rmse_{feature_set}.png")
@@ -66,8 +66,8 @@ def save_regression_scatter(
     ax.scatter(y_true, y_pred, alpha=0.4, edgecolors="k", linewidths=0.2, s=18)
     lims = [min(y_true.min(), y_pred.min()), max(y_true.max(), y_pred.max())]
     ax.plot(lims, lims, "r--", label="Ideal")
-    ax.set_xlabel("Actual tCO₂e")
-    ax.set_ylabel("Predicted tCO₂e")
+    ax.set_xlabel("Actual log intensity vs sector")
+    ax.set_ylabel("Predicted log intensity vs sector")
     ax.set_title(title)
     ax.legend()
     _save(fig, filename)
@@ -143,7 +143,12 @@ def save_roc_overlay(
 
 
 def save_kmeans_plot(
-    k_values: list[int], inertias: list[float], silhouettes: list[float], chosen_k: int
+    k_values: list[int],
+    inertias: list[float],
+    silhouettes: list[float],
+    chosen_k: int,
+    title: str = "K-means on company averages (sector labels and emissions held out)",
+    filename: str = "kmeans_elbow.png",
 ) -> None:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
     ax1.plot(k_values, inertias, marker="o")
@@ -156,5 +161,5 @@ def save_kmeans_plot(
     ax2.set_ylabel("Mean silhouette")
     ax2.set_title("Silhouette")
     ax2.legend()
-    fig.suptitle("K-means on company-average features (emissions and energy held out)")
-    _save(fig, "kmeans_elbow.png")
+    fig.suptitle(title)
+    _save(fig, filename)

@@ -5,34 +5,49 @@ import pytest
 from src.config import (
     CLASSIFICATION_TARGET,
     COMPANY_COL,
-    DATE_COL,
     DISCLOSURE_DROP_COLS,
     FEATURE_SET_DISCLOSURE,
     FEATURE_SET_OPERATIONAL,
     FEATURE_SETS,
+    FULL_DATA,
+    INTENSITY_COL,
     LEAKAGE_COLS,
+    MANUFACTURING_SECTOR,
+    MIN_OPERATIONAL_FEATURES,
+    OPERATIONAL_COL,
     REGRESSION_TARGET,
-    SAMPLE_DATA,
+    RETAIL_SECTOR,
+    SECTOR_COL,
+    operational_feature_names,
 )
+from src.dataset import build_dataset, feature_dictionary_frame, validate_dataset
 from src.load_data import load_dataset
 from src.preprocess import (
-    add_high_emitter_labels,
+    add_sector_relative_targets,
     clean_data,
     company_train_test_split,
     feature_columns,
-    high_emitter_threshold,
+    sector_baselines,
 )
 
 
 @pytest.mark.parametrize("feature_set", FEATURE_SETS)
 def test_no_leakage_or_id_columns_in_features(df, feature_set):
-    labeled, _ = add_high_emitter_labels(df, df)
+    labeled, _ = add_sector_relative_targets(df, df)
     cols = feature_columns(labeled, feature_set)
-    assert not set(cols) & {*LEAKAGE_COLS, COMPANY_COL, DATE_COL}
-    assert "Carbon_Tax_USD" not in cols
+    assert not set(cols) & {*LEAKAGE_COLS, COMPANY_COL, "Company_Name"}
+    assert INTENSITY_COL not in cols
+    assert OPERATIONAL_COL not in cols
 
 
-def test_disclosure_set_drops_energy_columns(df):
+def test_operational_features_are_the_grouped_list(df):
+    names = operational_feature_names()
+    assert len(names) >= MIN_OPERATIONAL_FEATURES
+    assert len(names) == len(set(names))
+    assert set(feature_columns(df, FEATURE_SET_OPERATIONAL)) == set(names)
+
+
+def test_disclosure_set_drops_physical_drivers(df):
     operational = set(feature_columns(df, FEATURE_SET_OPERATIONAL))
     disclosure = set(feature_columns(df, FEATURE_SET_DISCLOSURE))
     assert operational - disclosure == set(DISCLOSURE_DROP_COLS)
@@ -43,25 +58,25 @@ def test_unknown_feature_set_rejected(df):
         feature_columns(df, "everything")
 
 
-def test_clean_data_adds_date_parts_and_fills_text(raw_df):
+def test_clean_data_fills_text(raw_df):
     raw = raw_df.copy()
-    raw.loc[raw.index[0], "Supply_Chain_Transport_Mode"] = None
+    raw.loc[raw.index[0], "Assurance_Level"] = None
     out = clean_data(raw)
-    assert {"Year", "Month"} <= set(out.columns)
-    assert pd.api.types.is_datetime64_any_dtype(out[DATE_COL])
-    assert out["Supply_Chain_Transport_Mode"].iloc[0] == "Unknown"
-    assert not out["Supply_Chain_Transport_Mode"].isna().any()
+    assert out["Assurance_Level"].iloc[0] == "Unknown"
+    assert not out["Assurance_Level"].isna().any()
+    assert INTENSITY_COL in out.columns
 
 
-def test_clean_data_requires_target(raw_df):
+def test_clean_data_requires_emissions(raw_df):
     with pytest.raises(ValueError):
-        clean_data(raw_df.drop(columns=[REGRESSION_TARGET]))
+        clean_data(raw_df.drop(columns=[OPERATIONAL_COL]))
 
 
-def test_split_holds_out_whole_companies(df):
+def test_split_holds_out_whole_companies_in_every_sector(df):
     train, test = company_train_test_split(df)
     assert not set(train[COMPANY_COL]) & set(test[COMPANY_COL])
     assert len(train) + len(test) == len(df)
+    assert set(train[SECTOR_COL]) == set(test[SECTOR_COL]) == set(df[SECTOR_COL])
 
 
 def test_split_warns_when_too_few_companies(df):
@@ -70,18 +85,57 @@ def test_split_warns_when_too_few_companies(df):
         company_train_test_split(few)
 
 
-def test_label_threshold_comes_from_training_split_only(df):
+def test_labels_use_training_companies_inside_each_sector(df):
     train, test = company_train_test_split(df)
-    inflated = test.assign(**{REGRESSION_TARGET: test[REGRESSION_TARGET] * 100})
-    train_l, test_l = add_high_emitter_labels(train, inflated)
-    threshold = high_emitter_threshold(train[REGRESSION_TARGET])
-    assert np.isclose(train_l[CLASSIFICATION_TARGET].mean(), 0.25, atol=0.01)
-    expected = (inflated[REGRESSION_TARGET] > threshold).astype(int)
-    assert (test_l[CLASSIFICATION_TARGET] == expected).all()
+    train_l, test_l = add_sector_relative_targets(train, test)
+    baselines = sector_baselines(train)
+    for sector, sub in train_l.groupby(SECTOR_COL):
+        threshold = baselines.loc[sector, "threshold"]
+        assert (sub[CLASSIFICATION_TARGET] == (sub[INTENSITY_COL] > threshold).astype(int)).all()
+        median = baselines.loc[sector, "median"]
+        expected = np.log(sub[INTENSITY_COL]) - np.log(median)
+        assert np.allclose(sub[REGRESSION_TARGET], expected)
+
+    expected_test = np.log(test[INTENSITY_COL]) - np.log(test[SECTOR_COL].map(baselines["median"]))
+    assert np.allclose(test_l[REGRESSION_TARGET], expected_test)
+
+    inflated = test.copy()
+    inflated[INTENSITY_COL] = inflated[INTENSITY_COL] * 100
+    _, inflated_labels = add_sector_relative_targets(train, inflated)
+    assert inflated_labels[CLASSIFICATION_TARGET].mean() > 0.95
 
 
-def test_bundled_sample_loads_and_cleans(monkeypatch):
-    monkeypatch.setattr("src.load_data.FULL_DATA", SAMPLE_DATA.with_name("missing.csv"))
-    sample = clean_data(load_dataset())
-    assert REGRESSION_TARGET in sample.columns
-    assert not set(feature_columns(sample, FEATURE_SET_OPERATIONAL)) & set(LEAKAGE_COLS)
+def test_dataset_file_matches_generator_and_dictionary():
+    built = build_dataset()
+    summary = validate_dataset(built)
+    assert summary["n_features"] >= MIN_OPERATIONAL_FEATURES
+    assert summary["manufacturing_to_retail_intensity_ratio"] >= 10
+    saved = pd.read_csv(FULL_DATA)
+    pd.testing.assert_frame_equal(
+        built.reset_index(drop=True),
+        saved.reset_index(drop=True),
+        check_dtype=False,
+        rtol=1e-5,
+        atol=1e-5,
+    )
+    dictionary = feature_dictionary_frame()
+    assert set(dictionary["column"]) == set(saved.columns)
+    assert set(dictionary.loc[dictionary["role"] == "feature", "column"]) == set(
+        operational_feature_names()
+    )
+    loaded = clean_data(load_dataset())
+    retail = loaded[loaded[SECTOR_COL] == RETAIL_SECTOR]
+    manufacturing_tonnes = loaded.loc[
+        loaded[SECTOR_COL] == MANUFACTURING_SECTOR, OPERATIONAL_COL
+    ].median()
+    retail_cut = retail[INTENSITY_COL].quantile(0.75)
+    comparable = retail[
+        (retail[INTENSITY_COL] > retail_cut) & (retail[OPERATIONAL_COL] < manufacturing_tonnes)
+    ]
+    assert not comparable.empty
+
+
+def test_missing_dataset_raises(monkeypatch, tmp_path):
+    monkeypatch.setattr("src.load_data.FULL_DATA", tmp_path / "missing.csv")
+    with pytest.raises(FileNotFoundError):
+        load_dataset()

@@ -53,14 +53,26 @@ def build_comparison() -> dict:
         "temporal_check": temporal,
         "kmeans": kmeans,
         "notes": {
+            "question": (
+                "Given scale, energy, activity, logistics, management, workforce, and "
+                "financial features, can we predict whether a company is carbon-intensive "
+                "relative to its own sector?"
+            ),
             "feature_sets": {
-                "operational": "All usable predictors, including direct energy measurements.",
-                "disclosure": "Energy columns removed, leaving production, logistics and ESG-style fields.",
+                "operational": "All 60 grouped predictors, including energy and activity quantities.",
+                "disclosure": "Physical energy and activity quantities removed.",
             },
-            "leakage": "Carbon_Tax_USD is computed from emissions in the source data and is excluded from every feature set.",
+            "target": (
+                "Log emissions intensity minus the training median intensity in the same "
+                "sector. A high emitter is above the training 75th percentile inside its sector."
+            ),
+            "leakage": (
+                "Scope 1, scope 2, operational tonnes, and emissions intensity are excluded "
+                "from every feature set."
+            ),
             "validation": (
-                f"GroupKFold (k={CV_FOLDS}) on training companies; "
-                f"{TEST_COMPANY_FRACTION:.0%} of companies held out for test."
+                f"Grouped CV (k={CV_FOLDS}) holding out companies inside every sector; "
+                f"{TEST_COMPANY_FRACTION:.0%} of companies held out for test, also inside each sector."
             ),
             "cost": (
                 f"Illustrative cost = {COST_FN_WEIGHT}*FN + {COST_FP_WEIGHT}*FP on the test "

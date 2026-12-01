@@ -18,7 +18,7 @@ from sklearn.metrics import (
     r2_score,
     roc_auc_score,
 )
-from sklearn.model_selection import GridSearchCV, GroupKFold, cross_val_score
+from sklearn.model_selection import GridSearchCV
 from sklearn.pipeline import Pipeline
 
 from src.config import (
@@ -30,12 +30,12 @@ from src.config import (
     PERMUTATION_REPEATS,
     RANDOM_STATE,
     REGRESSION_TARGET,
+    SECTOR_COL,
     TREE_PARAM_GRID,
 )
 from src.preprocess import (
-    apply_high_emitter_labels,
+    add_sector_relative_targets,
     build_xy,
-    high_emitter_threshold,
     make_model_pipeline,
 )
 
@@ -64,7 +64,7 @@ def classification_metrics(
 
 
 def illustrative_cost(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
-    """Weighted error count: a missed high-emitter day costs more than a false alarm."""
+    """Weighted error count: a missed high-emitter company-year costs more than a false alarm."""
     tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
     return {
         "false_negatives": float(fn),
@@ -92,24 +92,87 @@ def cost_minimizing_threshold(y_true: np.ndarray, y_score: np.ndarray) -> float:
 # ---------------------------------------------------------------- cross-validation
 
 
-def _group_kfold(groups: np.ndarray) -> GroupKFold | None:
-    n_splits = min(CV_FOLDS, len(np.unique(groups)))
-    return GroupKFold(n_splits=n_splits) if n_splits >= 2 else None
+def company_group_splits(df: pd.DataFrame) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Hold out companies in every sector on each fold.
+
+    Folds are positional indexes into ``df``. A company is never on both sides
+    of a fold. Sectors with at least two companies contribute to every fold
+    when they have enough companies.
+    """
+    n_companies = df[COMPANY_COL].nunique()
+    if n_companies < 2:
+        return []
+    if SECTOR_COL in df.columns:
+        counts = df.groupby(SECTOR_COL)[COMPANY_COL].nunique()
+        usable = counts[counts >= 2]
+        n_splits = min(CV_FOLDS, int(usable.min())) if len(usable) else 0
+        sector_frames = [sub for _, sub in df.groupby(SECTOR_COL)]
+    else:
+        n_splits = min(CV_FOLDS, n_companies)
+        sector_frames = [df]
+    if n_splits < 2:
+        return []
+
+    rng = np.random.default_rng(RANDOM_STATE)
+    folds: list[list[str]] = [[] for _ in range(n_splits)]
+    for sub in sector_frames:
+        companies = np.array(sorted(sub[COMPANY_COL].unique()))
+        rng.shuffle(companies)
+        for i, company in enumerate(companies):
+            folds[i % n_splits].append(str(company))
+
+    codes = df[COMPANY_COL].astype(str).to_numpy()
+    splits: list[tuple[np.ndarray, np.ndarray]] = []
+    for held in folds:
+        if not held:
+            continue
+        val_mask = np.isin(codes, held)
+        if val_mask.all() or not val_mask.any():
+            continue
+        splits.append((np.flatnonzero(~val_mask), np.flatnonzero(val_mask)))
+    return splits
+
+
+def _metrics_by_sector(
+    test_df: pd.DataFrame,
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    kind: str,
+    y_score: np.ndarray | None = None,
+) -> dict[str, dict]:
+    if SECTOR_COL not in test_df.columns:
+        return {}
+    sectors = test_df[SECTOR_COL].to_numpy()
+    out: dict[str, dict] = {}
+    for sector in sorted(set(sectors)):
+        mask = sectors == sector
+        if int(mask.sum()) < 2:
+            continue
+        if kind == "regression":
+            out[str(sector)] = regression_metrics(y_true[mask], y_pred[mask])
+        else:
+            score = None if y_score is None else y_score[mask]
+            out[str(sector)] = classification_metrics(y_true[mask], y_pred[mask], score)
+    return out
 
 
 def grouped_regression_cv(
     train_df: pd.DataFrame, estimator, feature_set: str
 ) -> dict[str, float]:
-    groups = train_df[COMPANY_COL].to_numpy()
-    cv = _group_kfold(groups)
-    if cv is None:
+    """RMSE by company fold. Each fold rebuilds the sector median from its training companies."""
+    splits = company_group_splits(train_df)
+    if not splits:
         return {"rmse_mean": float("nan"), "rmse_std": float("nan")}
-    X, y = build_xy(train_df, REGRESSION_TARGET, feature_set)
-    pipe = make_model_pipeline(train_df, feature_set, estimator)
-    scores = -cross_val_score(
-        pipe, X, y, groups=groups, cv=cv, scoring="neg_root_mean_squared_error"
-    )
-    return {"rmse_mean": float(scores.mean()), "rmse_std": float(scores.std())}
+    scores: list[float] = []
+    for train_idx, val_idx in splits:
+        fold_train, fold_val = add_sector_relative_targets(
+            train_df.iloc[train_idx], train_df.iloc[val_idx]
+        )
+        X_tr, y_tr = build_xy(fold_train, REGRESSION_TARGET, feature_set)
+        X_va, y_va = build_xy(fold_val, REGRESSION_TARGET, feature_set)
+        model = clone(make_model_pipeline(fold_train, feature_set, estimator)).fit(X_tr, y_tr)
+        scores.append(regression_metrics(y_va, model.predict(X_va))["rmse"])
+    return {"rmse_mean": float(np.mean(scores)), "rmse_std": float(np.std(scores))}
 
 
 def grouped_classification_cv(
@@ -121,29 +184,28 @@ def grouped_classification_cv(
 ) -> tuple[dict[str, Any], np.ndarray, np.ndarray]:
     """Grouped CV for the high-emitter task.
 
-    The label threshold is recomputed from each fold's training part, so validation
-    companies never influence their own labels. Returns the F1 summary plus the
-    out-of-fold labels and scores (used to tune the decision threshold).
+    The high-emitter cut is recomputed inside each sector from that fold's training
+    companies, so validation companies never influence their own labels. Returns
+    the F1 summary plus the out-of-fold labels and scores (used to tune the
+    decision threshold).
     """
     summary: dict[str, Any] = {"f1_mean": float("nan"), "f1_std": float("nan")}
     if max_rows is not None and len(train_df) > max_rows:
         train_df = train_df.sample(max_rows, random_state=RANDOM_STATE)
         summary["cv_rows_subsampled"] = max_rows
 
-    groups = train_df[COMPANY_COL].to_numpy()
-    cv = _group_kfold(groups)
-    if cv is None:
+    splits = company_group_splits(train_df)
+    if not splits:
         return summary, np.array([]), np.array([])
 
     pipe = make_model_pipeline(train_df, feature_set, estimator)
     f1_scores: list[float] = []
     oof_true: list[np.ndarray] = []
     oof_score: list[np.ndarray] = []
-    for train_idx, val_idx in cv.split(train_df, groups=groups):
-        fold_train_raw = train_df.iloc[train_idx]
-        threshold = high_emitter_threshold(fold_train_raw[REGRESSION_TARGET])
-        fold_train = apply_high_emitter_labels(fold_train_raw, threshold)
-        fold_val = apply_high_emitter_labels(train_df.iloc[val_idx], threshold)
+    for train_idx, val_idx in splits:
+        fold_train, fold_val = add_sector_relative_targets(
+            train_df.iloc[train_idx], train_df.iloc[val_idx]
+        )
 
         X_tr, y_tr = build_xy(fold_train, CLASSIFICATION_TARGET, feature_set)
         X_va, y_va = build_xy(fold_val, CLASSIFICATION_TARGET, feature_set)
@@ -173,23 +235,22 @@ def tune_tree(
 ) -> dict[str, Any]:
     """Pick tree depth / leaf size by grouped CV on the training companies.
 
-    For classification the labels come from the full-training threshold rather than
-    per-fold thresholds; that only affects which grid point wins, not any reported
+    For classification the labels come from the full-training sector cuts rather
+    than per-fold cuts; that only affects which grid point wins, not any reported
     test metric.
     """
-    groups = train_df[COMPANY_COL].to_numpy()
-    cv = _group_kfold(groups)
-    if cv is None:
+    splits = company_group_splits(train_df)
+    if not splits:
         return {}
     X, y = build_xy(train_df, target, feature_set)
     search = GridSearchCV(
         make_model_pipeline(train_df, feature_set, estimator),
         {f"model__{name}": values for name, values in TREE_PARAM_GRID.items()},
-        cv=cv,
+        cv=splits,
         scoring=scoring,
         n_jobs=-1,
     )
-    search.fit(X, y, groups=groups)
+    search.fit(X, y)
     return {k.removeprefix("model__"): v for k, v in search.best_params_.items()}
 
 
@@ -202,10 +263,11 @@ def fit_regression_model(
     X_train, y_train = build_xy(train_df, REGRESSION_TARGET, feature_set)
     X_test, y_test = build_xy(test_df, REGRESSION_TARGET, feature_set)
     pipe = make_model_pipeline(train_df, feature_set, estimator).fit(X_train, y_train)
-
+    pred_test = pipe.predict(X_test)
     metrics: dict[str, Any] = {
         "train": regression_metrics(y_train, pipe.predict(X_train)),
-        "test": regression_metrics(y_test, pipe.predict(X_test)),
+        "test": regression_metrics(y_test, pred_test),
+        "test_by_sector": _metrics_by_sector(test_df, y_test, pred_test, "regression"),
         "cv": grouped_regression_cv(train_df, estimator, feature_set),
     }
     return pipe, metrics
@@ -233,7 +295,7 @@ def fit_classification_model(
 ) -> ClassificationFit:
     """Fit on labeled training companies and evaluate on labeled held-out companies.
 
-    Both frames must already carry High_Emitter_Flag (see add_high_emitter_labels).
+    Both frames must already carry High_Emitter_Flag (see add_sector_relative_targets).
     """
     X_train, y_train = build_xy(train_df, CLASSIFICATION_TARGET, feature_set)
     X_test, y_test = build_xy(test_df, CLASSIFICATION_TARGET, feature_set)
@@ -251,6 +313,9 @@ def fit_classification_model(
             positive_scores(pipe, X_train, use_decision_function),
         ),
         "test": classification_metrics(y_test, pred_test, score_test),
+        "test_by_sector": _metrics_by_sector(
+            test_df, y_test, pred_test, "classification", score_test
+        ),
         "cv": cv_summary,
     }
 

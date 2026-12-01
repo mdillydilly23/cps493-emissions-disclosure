@@ -1,10 +1,13 @@
 # Raw data
 
-1. Accept the Kaggle license for [Carbon Emission Forecasting Dataset](https://www.kaggle.com/datasets/freshersstaff/carbon-emission-forecasting-dataset).
-2. Download **`carbon_emission_dataset_with_Industry.csv`** and save as **`carbon_emission.csv`** in this folder (same contents; shorter local name). The emissions target column is named `Carbon_Emission_tCO2e_TARGET` on Kaggle; `load_dataset()` renames it to `Carbon_Emission_tCO2e`.
+The modeling file is **`sector_company_year.csv`**, a constructed company-year teaching set (144 fictional companies, 2020–2024, 60 features). It is safe to commit. Rebuild it, and the column dictionary at `data/feature_dictionary.csv`, with:
 
-If `carbon_emission.csv` is missing, scripts fall back to **`carbon_emission_sample.csv`** (20 illustrative rows with a simplified set of columns) for smoke testing.
+```bash
+python scripts/build_sector_dataset.py
+```
 
-## Previous dataset (deprecated)
+Sector and industry are constant inside each company. Emissions intensity is not comparable across sectors: heavy manufacturing is an order of magnitude more carbon-intensive per dollar of revenue than retail. The generator checks that gap, checks that numeric features stay below a pairwise absolute correlation of 0.90, and checks that a high-intensity retailer can still emit fewer tonnes than a typical mill.
 
-The original [Green Miles](https://www.kaggle.com/datasets/chaitanyajamble/green-milescorporate-logistics-and-carbon-emissions) listing claimed ~2,500 companies but the published download contained only ~25 rows embedded in a `README.md` file. The project switched to the Carbon Emission Forecasting dataset for sufficient sample size.
+`carbon_emission.csv` is the older Kaggle daily download. The pipeline does not read it. In that file every sector had the same average emissions, and the industry label changed inside each company. Leave the download here if you still have it; it stays gitignored.
+
+`carbon_emission_sample.csv` is the old 20-row smoke file. It is not the schema the models use.

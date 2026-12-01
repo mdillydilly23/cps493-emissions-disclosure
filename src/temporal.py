@@ -1,8 +1,8 @@
-"""Temporal check: does knowing a company's recent emissions help predict today's?
+"""Temporal check: does last year's intensity help predict this year's?
 
-Trains on the early months and tests on the late months, with and without lagged
-emissions as extra features. The main experiments treat each day independently;
-this is the forecasting-style comparison.
+Trains on earlier reporting years and tests on later ones, with and without
+each company's previous intensity. The main experiments treat each company-year
+on its own; this is the forecasting-style comparison.
 """
 
 from __future__ import annotations
@@ -14,59 +14,53 @@ from sklearn.linear_model import LinearRegression
 
 from src.config import (
     COMPANY_COL,
-    DATE_COL,
     FEATURE_SET_DISCLOSURE,
-    LAG_DAYS,
+    INTENSITY_COL,
     RANDOM_STATE,
     REGRESSION_TARGET,
-    ROLLING_WINDOW_DAYS,
-    TIME_SPLIT_TEST_START_MONTH,
+    TIME_SPLIT_TEST_START_YEAR,
+    YEAR_COL,
 )
 from src.evaluation import regression_metrics
-from src.preprocess import build_xy, make_model_pipeline
+from src.preprocess import add_sector_relative_targets, build_xy, make_model_pipeline
 
 
 def add_lag_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
-    """Add each company's past emissions. Every lag column uses strictly earlier days."""
-    out = df.sort_values([COMPANY_COL, DATE_COL]).copy()
-    by_company = out.groupby(COMPANY_COL)[REGRESSION_TARGET]
-    lag_cols: list[str] = []
-    for days in LAG_DAYS:
-        col = f"Emissions_Lag_{days}d"
-        out[col] = by_company.shift(days)
-        lag_cols.append(col)
-    rolling_col = f"Emissions_Rolling_Mean_{ROLLING_WINDOW_DAYS}d"
-    out[rolling_col] = by_company.transform(
-        lambda s: s.shift(1).rolling(ROLLING_WINDOW_DAYS).mean()
-    )
-    lag_cols.append(rolling_col)
+    """Add each company's previous-year intensity. The lag uses a strictly earlier year."""
+    out = df.sort_values([COMPANY_COL, YEAR_COL]).copy()
+    out["Intensity_Lag_1y"] = out.groupby(COMPANY_COL)[INTENSITY_COL].shift(1)
+    lag_cols = ["Intensity_Lag_1y"]
     return out.dropna(subset=lag_cols), lag_cols
 
 
 def run_temporal_check(df: pd.DataFrame) -> dict:
-    if DATE_COL not in df.columns or df[DATE_COL].isna().all():
-        return {"skipped": True, "reason": "No usable Date column."}
+    if YEAR_COL not in df.columns or df[YEAR_COL].isna().all():
+        return {"skipped": True, "reason": "No usable reporting year."}
 
     lagged, lag_cols = add_lag_features(df)
-    is_test = lagged[DATE_COL].dt.month >= TIME_SPLIT_TEST_START_MONTH
-    train, test = lagged[~is_test], lagged[is_test]
+    train = lagged[lagged[YEAR_COL] < TIME_SPLIT_TEST_START_YEAR]
+    test = lagged[lagged[YEAR_COL] >= TIME_SPLIT_TEST_START_YEAR]
     if len(train) < 50 or len(test) < 50:
         return {"skipped": True, "reason": "Too few rows on one side of the time split."}
+    train, test = add_sector_relative_targets(train, test)
 
     def score(estimator, with_lags: bool) -> dict[str, float]:
         tr = train if with_lags else train.drop(columns=lag_cols)
         te = test if with_lags else test.drop(columns=lag_cols)
-        X_tr, y_tr = build_xy(tr, REGRESSION_TARGET, FEATURE_SET_DISCLOSURE)
-        X_te, y_te = build_xy(te, REGRESSION_TARGET, FEATURE_SET_DISCLOSURE)
+        x_train, y_train = build_xy(tr, REGRESSION_TARGET, FEATURE_SET_DISCLOSURE)
+        x_test, y_test = build_xy(te, REGRESSION_TARGET, FEATURE_SET_DISCLOSURE)
         pipe = make_model_pipeline(tr, FEATURE_SET_DISCLOSURE, estimator)
-        return regression_metrics(y_te, pipe.fit(X_tr, y_tr).predict(X_te))
+        return regression_metrics(y_test, pipe.fit(x_train, y_train).predict(x_test))
 
     def boosting() -> HistGradientBoostingRegressor:
         return HistGradientBoostingRegressor(random_state=RANDOM_STATE)
 
     return {
         "feature_set": FEATURE_SET_DISCLOSURE,
-        "split": f"train months < {TIME_SPLIT_TEST_START_MONTH}, test months >= {TIME_SPLIT_TEST_START_MONTH}",
+        "split": (
+            f"train years < {TIME_SPLIT_TEST_START_YEAR}, "
+            f"test years >= {TIME_SPLIT_TEST_START_YEAR}"
+        ),
         "lag_features": lag_cols,
         "n_train_rows": int(len(train)),
         "n_test_rows": int(len(test)),
