@@ -11,6 +11,7 @@ LEGACY_KAGGLE_DATA = DATA_DIR / "carbon_emission.csv"
 
 COMPANY_COL = "Company_ID"
 COMPANY_NAME_COL = "Company_Name"
+DATE_COL = "Date"
 SECTOR_COL = "Sector"
 INDUSTRY_COL = "Industry"
 YEAR_COL = "Reporting_Year"
@@ -52,7 +53,8 @@ LEAKAGE_COLS = [
 ]
 
 # Identifiers: used for grouping and splitting, not as features.
-ID_COLS = [COMPANY_COL, COMPANY_NAME_COL]
+# Date is the calendar day of the row. Reporting_Year stays a model feature.
+ID_COLS = [COMPANY_COL, COMPANY_NAME_COL, DATE_COL]
 
 # The single ordered list of model inputs. Groups are the organization the
 # write-up uses; order inside a group is the column order in the CSV.
@@ -181,12 +183,13 @@ TREE_PARAM_GRID = {
 FOREST_N_ESTIMATORS = 200
 FOREST_MIN_SAMPLES_LEAF = 5
 
-# RBF SVM training time grows quadratically, so its cross-validation uses a row subsample.
+# RBF SVM training time grows quadratically, so the fit and its cross-validation
+# each use a row subsample once the training set is larger than this.
 SVM_CV_MAX_ROWS = 5000
 
 PERMUTATION_REPEATS = 5
 
-# Illustrative cost: missing a high-emitter company-year costs more than a false alarm.
+# Illustrative cost: missing a high-emitter company-day costs more than a false alarm.
 COST_FN_WEIGHT = 5
 COST_FP_WEIGHT = 1
 

@@ -1,4 +1,4 @@
-"""Task B: flag company-years that are high emitters inside their own sector."""
+"""Task B: flag company-days that are high emitters inside their own sector."""
 
 from __future__ import annotations
 

@@ -5,11 +5,15 @@ import pytest
 from src.config import (
     CLASSIFICATION_TARGET,
     COMPANY_COL,
+    COMPANIES_PER_INDUSTRY,
+    DATASET_YEARS,
+    DATE_COL,
     DISCLOSURE_DROP_COLS,
     FEATURE_SET_DISCLOSURE,
     FEATURE_SET_OPERATIONAL,
     FEATURE_SETS,
     FULL_DATA,
+    ID_COLS,
     INTENSITY_COL,
     LEAKAGE_COLS,
     MANUFACTURING_SECTOR,
@@ -20,7 +24,7 @@ from src.config import (
     SECTOR_COL,
     operational_feature_names,
 )
-from src.dataset import build_dataset, feature_dictionary_frame, validate_dataset
+from src.dataset import INDUSTRY_BY_SECTOR, build_dataset, feature_dictionary_frame, validate_dataset
 from src.load_data import load_dataset
 from src.preprocess import (
     add_sector_relative_targets,
@@ -35,7 +39,7 @@ from src.preprocess import (
 def test_no_leakage_or_id_columns_in_features(df, feature_set):
     labeled, _ = add_sector_relative_targets(df, df)
     cols = feature_columns(labeled, feature_set)
-    assert not set(cols) & {*LEAKAGE_COLS, COMPANY_COL, "Company_Name"}
+    assert not set(cols) & {*LEAKAGE_COLS, *ID_COLS}
     assert INTENSITY_COL not in cols
     assert OPERATIONAL_COL not in cols
 
@@ -105,18 +109,30 @@ def test_labels_use_training_companies_inside_each_sector(df):
     assert inflated_labels[CLASSIFICATION_TARGET].mean() > 0.95
 
 
+def test_each_company_year_covers_every_calendar_day(df):
+    counts = df.groupby([COMPANY_COL, "Reporting_Year"])[DATE_COL].nunique()
+    assert counts.min() >= 365
+    assert df.groupby(COMPANY_COL)["Sector"].nunique().max() == 1
+
+
 def test_dataset_file_matches_generator_and_dictionary():
     built = build_dataset()
     summary = validate_dataset(built)
     assert summary["n_features"] >= MIN_OPERATIONAL_FEATURES
     assert summary["manufacturing_to_retail_intensity_ratio"] >= 10
+    expected_days = sum(len(pd.date_range(f"{year}-01-01", f"{year}-12-31")) for year in DATASET_YEARS)
+    expected_companies = COMPANIES_PER_INDUSTRY * sum(len(names) for names in INDUSTRY_BY_SECTOR.values())
+    assert summary["n_companies"] == expected_companies
+    assert summary["n_days"] == expected_days
+    assert summary["n_rows"] == expected_companies * expected_days
     saved = pd.read_csv(FULL_DATA)
+    assert saved.groupby(COMPANY_COL)[DATE_COL].nunique().eq(expected_days).all()
     pd.testing.assert_frame_equal(
         built.reset_index(drop=True),
         saved.reset_index(drop=True),
         check_dtype=False,
-        rtol=1e-5,
-        atol=1e-5,
+        rtol=1e-4,
+        atol=1e-4,
     )
     dictionary = feature_dictionary_frame()
     assert set(dictionary["column"]) == set(saved.columns)

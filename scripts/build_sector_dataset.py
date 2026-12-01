@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the company-year teaching dataset and its feature dictionary."""
+"""Write the company-day teaching dataset and its feature dictionary."""
 
 import sys
 from pathlib import Path
@@ -18,7 +18,8 @@ def main() -> None:
     write_dataset(frame)
     print(
         f"Wrote {FULL_DATA} ({int(summary['n_rows'])} rows, "
-        f"{int(summary['n_companies'])} companies, {int(summary['n_features'])} features)"
+        f"{int(summary['n_companies'])} companies, {int(summary['n_days'])} days, "
+        f"{int(summary['n_features'])} features)"
     )
     print(f"Wrote {FEATURE_DICTIONARY}")
     print(

@@ -38,7 +38,7 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     if missing:
         raise ValueError(
             f"Expected columns {missing}. "
-            "Run python scripts/build_sector_dataset.py to build the company-year file."
+            "Run python scripts/build_sector_dataset.py to build the company-day file."
         )
     if YEAR_COL in out.columns:
         out[YEAR_COL] = pd.to_numeric(out[YEAR_COL], errors="coerce").astype(int)

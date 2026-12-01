@@ -8,13 +8,15 @@
 
 Given scale, energy, activity, logistics, management, workforce, and financial features, can we predict whether a company is carbon-intensive **relative to its own sector**?
 
-A steel mill and a retailer are not on the same scale. Absolute tonnes would call the mill a high emitter and the retailer a low one even when each is typical for its business. The regression target is log emissions intensity (scope 1 + scope 2, per million USD of revenue) minus the **training** median intensity in that company's sector. The classification target flags a company-year above the **training** 75th percentile **inside its sector**.
+A steel mill and a retailer are not on the same scale. Absolute tonnes would call the mill a high emitter and the retailer a low one even when each is typical for its business. The regression target is log emissions intensity (scope 1 + scope 2, per million USD of revenue) minus the **training** median intensity in that company's sector. The classification target flags a company-day above the **training** 75th percentile **inside its sector**.
 
 ---
 
 ## Dataset
 
 The modeling file is `data/raw/sector_company_year.csv`. It is a constructed teaching dataset, not a set of real filings. Company names are fictional. Sector levels follow published orders of magnitude: process industries and power generation are far more carbon-intensive per dollar of revenue than retail or software, and the four regional grid factors span roughly 0.25 to 0.70 tCO2e per MWh. Those factors are external. They are not computed from the company's own emissions.
+
+Each row is one company on one calendar day. Energy, activity, water, and waste are that day's amounts. Revenue, headcount, assets, and the management and workforce fields stay at their values for the year, because those are not measured every day. Emissions intensity takes that day's scope 1 and scope 2, scales them to a full year, and divides by annual revenue.
 
 Rebuild it with:
 
@@ -24,7 +26,7 @@ python scripts/build_sector_dataset.py
 
 | | |
 |--|--|
-| Rows | 720 company-years (144 companies, 2020–2024) |
+| Rows | 263,088 company-days (144 companies, every day of 2020–2024) |
 | Sectors | Heavy Manufacturing, Retail, Energy, Transport, Agriculture, Information Technology |
 | Industries | 3 per sector, constant for each company |
 | Features | 60, in the groups below |
@@ -73,6 +75,8 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
+The suite trains the models on three years of the daily panel, so it takes several minutes.
+
 ---
 
 ## Method
@@ -90,11 +94,11 @@ pytest
 - **Sector contrast.** A separate linear regression for Heavy Manufacturing and for Retail, using only columns that move inside a company. That is where fuel and efficiency can show up for a mill, and electricity, renewable share, and floor area for a retailer.
 - **Preprocessing.** Median imputation and scaling for numeric columns, one-hot encoding for text columns, fit on training data inside each sklearn pipeline. Structural zeros are already 0; they are not filled with another sector's median.
 - **Feature importance.** Permutation importance on the held-out companies.
-- **Cost-aware threshold.** A missed high-emitter company-year is weighted 5× a false alarm. The threshold is chosen on out-of-fold training scores and applied once to the test set.
+- **Cost-aware threshold.** A missed high-emitter company-day is weighted 5× a false alarm. The threshold is chosen on out-of-fold training scores and applied once to the test set.
 
 ### Leakage rules
 
-Never model inputs (`LEAKAGE_COLS` in `src/config.py`): `Scope1_tCO2e`, `Scope2_tCO2e`, `Operational_tCO2e`, `Emissions_Intensity`, `Log_Intensity_Vs_Sector`, and `High_Emitter_Flag`. `Company_ID` and `Company_Name` are identifiers. `tests/test_preprocess.py` enforces this.
+Never model inputs (`LEAKAGE_COLS` in `src/config.py`): `Scope1_tCO2e`, `Scope2_tCO2e`, `Operational_tCO2e`, `Emissions_Intensity`, `Log_Intensity_Vs_Sector`, and `High_Emitter_Flag`. `Company_ID`, `Company_Name`, and `Date` are identifiers. `Reporting_Year` stays a feature. `tests/test_preprocess.py` enforces this.
 
 ---
 
@@ -119,14 +123,14 @@ Never model inputs (`LEAKAGE_COLS` in `src/config.py`): `Scope1_tCO2e`, `Scope2_
 | Path | Role |
 |------|------|
 | `src/config.py` | Paths, the 60 features by group, leakage, seeds |
-| `src/dataset.py` | Builds and checks the company-year file |
+| `src/dataset.py` | Builds and checks the company-day file |
 | `scripts/build_sector_dataset.py` | Writes the CSV and `data/feature_dictionary.csv` |
-| `src/load_data.py` | Load the company-year CSV |
+| `src/load_data.py` | Load the company-day CSV |
 | `src/preprocess.py` | Cleaning, feature selection, within-sector split and targets |
 | `src/evaluation.py` | Metrics, grouped CV, tree tuning, cost threshold, permutation importance |
 | `src/train_regression.py` | Task A, plus the manufacturing and retail linear contrast |
 | `src/train_classification.py` | Task B |
-| `src/temporal.py` | Year split with previous-year intensity |
+| `src/temporal.py` | Year split with intensity on the same date one year earlier |
 | `src/cluster_companies.py` | K-means with sector labels held out |
 | `src/diagnostics.py` | Feature count, correlation, sector gap |
 | `src/plots.py` | Figures and JSON output |

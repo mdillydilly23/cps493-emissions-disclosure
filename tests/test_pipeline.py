@@ -1,11 +1,13 @@
 import json
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from src.cluster_companies import company_features, run_kmeans
 from src.config import (
     COMPANY_COL,
+    DATE_COL,
     FEATURE_SETS,
     INTENSITY_COL,
     LEAKAGE_COLS,
@@ -86,17 +88,19 @@ def test_cost_threshold_prefers_catching_positives():
     assert cost["false_negatives"] == 0 and cost["illustrative_cost"] == 1
 
 
-def test_lag_features_only_use_earlier_years(df):
+def test_lag_features_use_the_same_date_last_year(df):
     lagged, lag_cols = add_lag_features(df)
     assert lag_cols == ["Intensity_Lag_1y"]
     assert not lagged[lag_cols].isna().any().any()
+    assert int(lagged[YEAR_COL].min()) == int(df[YEAR_COL].min()) + 1
     company = lagged[COMPANY_COL].iloc[0]
-    original = df[df[COMPANY_COL] == company].sort_values(YEAR_COL)
-    rows = lagged[lagged[COMPANY_COL] == company].sort_values(YEAR_COL)
-    assert np.allclose(
-        rows["Intensity_Lag_1y"].to_numpy(),
-        original[INTENSITY_COL].shift(1).to_numpy()[1:],
-    )
+    original = df[df[COMPANY_COL] == company].copy()
+    original[DATE_COL] = pd.to_datetime(original[DATE_COL])
+    sample = lagged[lagged[COMPANY_COL] == company]
+    sample = sample[sample[DATE_COL].dt.month == 6].iloc[0]
+    prior = sample[DATE_COL] - pd.DateOffset(years=1)
+    expected = original.loc[original[DATE_COL] == prior, INTENSITY_COL].iloc[0]
+    assert sample["Intensity_Lag_1y"] == pytest.approx(expected)
 
 
 def test_temporal_check_reports_lagged_and_unlagged_models(df):

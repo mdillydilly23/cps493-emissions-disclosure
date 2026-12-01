@@ -64,7 +64,7 @@ def classification_metrics(
 
 
 def illustrative_cost(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
-    """Weighted error count: a missed high-emitter company-year costs more than a false alarm."""
+    """Weighted error count: a missed high-emitter company-day costs more than a false alarm."""
     tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
     return {
         "false_negatives": float(fn),
@@ -297,9 +297,14 @@ def fit_classification_model(
 
     Both frames must already carry High_Emitter_Flag (see add_sector_relative_targets).
     """
-    X_train, y_train = build_xy(train_df, CLASSIFICATION_TARGET, feature_set)
+    fit_df = train_df
+    if cv_max_rows is not None and len(train_df) > cv_max_rows:
+        # The kernel fit does not scale to a full daily panel. Test scores still
+        # use every held-out company-day; the train score uses this subsample.
+        fit_df = train_df.sample(cv_max_rows, random_state=RANDOM_STATE)
+    X_train, y_train = build_xy(fit_df, CLASSIFICATION_TARGET, feature_set)
     X_test, y_test = build_xy(test_df, CLASSIFICATION_TARGET, feature_set)
-    pipe = make_model_pipeline(train_df, feature_set, estimator).fit(X_train, y_train)
+    pipe = make_model_pipeline(fit_df, feature_set, estimator).fit(X_train, y_train)
 
     pred_test = pipe.predict(X_test)
     score_test = positive_scores(pipe, X_test, use_decision_function)
@@ -318,6 +323,8 @@ def fit_classification_model(
         ),
         "cv": cv_summary,
     }
+    if len(fit_df) != len(train_df):
+        metrics["fit_rows_subsampled"] = int(len(fit_df))
 
     cost_tuned = None
     if tune_threshold and score_test is not None and len(oof_score):

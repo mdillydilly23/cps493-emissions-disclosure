@@ -1,6 +1,7 @@
 column,group,unit,applies_to,role,description
-Company_ID,identifier,id,All,identifier,Fictional company identifier. Constant across years.
+Company_ID,identifier,id,All,identifier,Fictional company identifier. Constant across days.
 Company_Name,identifier,name,All,identifier,Fictional name. Not a listed company.
+Date,identifier,date,All,identifier,Calendar date. One row is one company on this day.
 Sector,context,category,All,feature,Sector the company operates in. Constant across years.
 Industry,context,category,All,feature,Industry inside the sector. Constant across years.
 Region,context,category,All,feature,Headquarters region. Sets the external grid factor.
@@ -12,25 +13,25 @@ Employees,scale,people,All,feature,Average headcount during the year.
 Total_Assets_USD_Millions,scale,million USD,All,feature,Total assets at year end.
 Operating_Sites,scale,sites,All,feature,"Stores, plants, or other operated sites."
 Floor_Area_m2,scale,m2,All,feature,"Operated floor area, excluding farmland."
-Purchased_Electricity_MWh,energy,MWh,All,feature,Electricity bought from the grid.
-Fuel_Consumption_GJ,energy,GJ,All,feature,Fuel burned on site or in the company's vehicles.
+Purchased_Electricity_MWh,energy,MWh,All,feature,Electricity bought from the grid on this date.
+Fuel_Consumption_GJ,energy,GJ,All,feature,Fuel burned on site or in the company's vehicles on this date.
 Renewable_Electricity_Share,energy,share,All,feature,Share of purchased electricity that is renewable.
-Onsite_Generation_MWh,energy,MWh,Heavy Manufacturing; Energy; Transport; Information Technology,feature,Electricity generated on site. 0 where the company does not generate.
+Onsite_Generation_MWh,energy,MWh,Heavy Manufacturing; Energy; Transport; Information Technology,feature,Electricity generated on site on this date. 0 where the company does not generate.
 Grid_Emission_Factor_t_per_MWh,energy,tCO2e/MWh,All,feature,Regional grid factor for the year. External; not computed from the company.
 Energy_Price_USD_per_MWh,energy,USD/MWh,All,feature,Average price the company paid for electricity.
-Steam_Purchased_GJ,energy,GJ,Heavy Manufacturing; Energy,feature,Purchased steam. 0 for businesses that do not buy steam.
-Process_Throughput_Tonnes,activity,tonnes,Heavy Manufacturing,feature,Physical output of a process plant. 0 outside heavy manufacturing.
+Steam_Purchased_GJ,energy,GJ,Heavy Manufacturing; Energy,feature,Steam purchased on this date. 0 for businesses that do not buy steam.
+Process_Throughput_Tonnes,activity,tonnes,Heavy Manufacturing,feature,Physical output of a process plant on this date. 0 outside heavy manufacturing.
 Thermal_Efficiency_Percent,activity,percent,All,feature,Conversion or heating efficiency. Higher means less fuel per unit of useful energy.
-Material_Input_Tonnes,activity,tonnes,Heavy Manufacturing; Agriculture,feature,Raw material processed. Used by manufacturing and agriculture.
+Material_Input_Tonnes,activity,tonnes,Heavy Manufacturing; Agriculture,feature,Raw material processed on this date. Used by manufacturing and agriculture.
 Recycled_Input_Share,activity,share,Heavy Manufacturing,feature,Share of process input that is recycled. 0 outside manufacturing.
-Freight_Tonne_Km,activity,tonne-km,All,feature,"Freight moved for the company, all modes."
+Freight_Tonne_Km,activity,tonne-km,All,feature,"Freight moved for the company on this date, all modes."
 Road_Freight_Share,activity,share,All,feature,Share of freight tonne-km moved by road.
 Air_Freight_Share,activity,share,All,feature,Share of freight tonne-km moved by air.
-Vehicle_Km,activity,km,Transport,feature,Distance traveled by the company's own vehicles. 0 outside transport.
+Vehicle_Km,activity,km,Transport,feature,Distance traveled by the company's own vehicles on this date. 0 outside transport.
 Average_Load_Factor,activity,share,Transport,feature,Share of vehicle capacity that is used. 0 outside transport.
-Generation_MWh,activity,MWh,Energy,feature,Electricity generated for sale. 0 outside the energy sector.
+Generation_MWh,activity,MWh,Energy,feature,Electricity generated for sale on this date. 0 outside the energy sector.
 Fossil_Generation_Share,activity,share,Energy,feature,Share of generated electricity from fossil fuel. 0 outside the energy sector.
-Data_Center_IT_Load_MWh,activity,MWh,Information Technology,feature,Electricity consumed by IT equipment. 0 outside information technology.
+Data_Center_IT_Load_MWh,activity,MWh,Information Technology,feature,Electricity consumed by IT equipment on this date. 0 outside information technology.
 Power_Usage_Effectiveness,activity,ratio,Information Technology,feature,Data-center overhead (total energy over IT energy). 0 outside information technology.
 Agricultural_Land_Ha,activity,hectares,Agriculture,feature,Farmland operated. 0 outside agriculture.
 Fertilizer_kg_per_Ha,activity,kg/ha,Agriculture,feature,Fertilizer applied per hectare. 0 outside agriculture.
@@ -58,10 +59,10 @@ Capex_Share_of_Revenue,financial,share,All,feature,Capital expenditure divided b
 RD_Share_of_Revenue,financial,share,All,feature,Research and development divided by revenue.
 Debt_to_Assets,financial,ratio,All,feature,Total debt divided by total assets.
 Environmental_Capex_Share,financial,share,All,feature,"Capital expenditure tagged as environmental, divided by revenue."
-Water_Withdrawal_m3,other_environment,m3,All,feature,Water withdrawn. Not a greenhouse-gas total.
-Waste_Generated_Tonnes,other_environment,tonnes,All,feature,Waste generated. Not a greenhouse-gas total.
+Water_Withdrawal_m3,other_environment,m3,All,feature,Water withdrawn on this date. Not a greenhouse-gas total.
+Waste_Generated_Tonnes,other_environment,tonnes,All,feature,Waste generated on this date. Not a greenhouse-gas total.
 Waste_Recycled_Share,other_environment,share,All,feature,Share of waste sent to recycling.
-Scope1_tCO2e,label,tCO2e,All,leakage,Direct emissions. Used only to build the targets.
-Scope2_tCO2e,label,tCO2e,All,leakage,Indirect emissions from purchased energy. Used only to build the targets.
-Operational_tCO2e,label,tCO2e,All,leakage,Scope 1 plus scope 2. Used only to build the targets.
-Emissions_Intensity,label,tCO2e per million USD,All,leakage,Operational emissions divided by revenue. The targets are this intensity versus sector peers.
+Scope1_tCO2e,label,tCO2e,All,leakage,Direct emissions on this date. Used only to build the targets.
+Scope2_tCO2e,label,tCO2e,All,leakage,Indirect emissions from purchased energy on this date. Used only to build the targets.
+Operational_tCO2e,label,tCO2e,All,leakage,Scope 1 plus scope 2 on this date. Used only to build the targets.
+Emissions_Intensity,label,tCO2e per million USD,All,leakage,"This date's operational emissions, scaled to a full year, divided by annual revenue. The targets compare this intensity with sector peers."

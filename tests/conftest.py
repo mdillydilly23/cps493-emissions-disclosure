@@ -13,8 +13,13 @@ from src.preprocess import clean_data  # noqa: E402
 
 @pytest.fixture(scope="session")
 def raw_df():
-    """Full teaching file. A smaller draw does not support 60 features."""
-    return build_dataset()
+    """Daily rows for the model tests.
+
+    All 144 companies, and three complete years, so a linear model can beat a
+    mean baseline and a year-lag has a prior year to read. The committed file
+    is every day of 2020–2024.
+    """
+    return build_dataset(n_per_industry=8, years=(2021, 2022, 2023))
 
 
 @pytest.fixture(scope="session")

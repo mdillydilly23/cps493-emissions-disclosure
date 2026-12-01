@@ -1,8 +1,9 @@
 """Temporal check: does last year's intensity help predict this year's?
 
 Trains on earlier reporting years and tests on later ones, with and without
-each company's previous intensity. The main experiments treat each company-year
-on its own; this is the forecasting-style comparison.
+each company's intensity on the same calendar date one year earlier. The main
+experiments treat each company-day on its own; this is the forecasting-style
+comparison.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from sklearn.linear_model import LinearRegression
 
 from src.config import (
     COMPANY_COL,
+    DATE_COL,
     FEATURE_SET_DISCLOSURE,
     INTENSITY_COL,
     RANDOM_STATE,
@@ -25,12 +27,33 @@ from src.evaluation import regression_metrics
 from src.preprocess import add_sector_relative_targets, build_xy, make_model_pipeline
 
 
+def _one_year_earlier(dates: pd.Series) -> pd.Series:
+    """Same month and day in the previous year. Feb 29 falls back to Feb 28."""
+    dates = pd.to_datetime(dates)
+    year = dates.dt.year - 1
+    month = dates.dt.month
+    day = dates.dt.day
+    not_leap = ~((year % 4 == 0) & ((year % 100 != 0) | (year % 400 == 0)))
+    day = day.mask((month == 2) & (day == 29) & not_leap, 28)
+    return pd.to_datetime({"year": year.to_numpy(), "month": month.to_numpy(), "day": day.to_numpy()})
+
+
 def add_lag_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
-    """Add each company's previous-year intensity. The lag uses a strictly earlier year."""
-    out = df.sort_values([COMPANY_COL, YEAR_COL]).copy()
-    out["Intensity_Lag_1y"] = out.groupby(COMPANY_COL)[INTENSITY_COL].shift(1)
+    """Add intensity from the same calendar date one year earlier.
+
+    The first reporting year has no lag and is dropped. Feb 29 uses Feb 28 of
+    the previous year when that year is not a leap year.
+    """
+    out = df.copy()
+    out[DATE_COL] = pd.to_datetime(out[DATE_COL])
+    lookup = out[[COMPANY_COL, DATE_COL, INTENSITY_COL]].rename(
+        columns={DATE_COL: "_prior_date", INTENSITY_COL: "Intensity_Lag_1y"}
+    )
+    out["_prior_date"] = _one_year_earlier(out[DATE_COL])
+    out = out.merge(lookup, on=[COMPANY_COL, "_prior_date"], how="left")
+    out = out.drop(columns=["_prior_date"]).sort_values([COMPANY_COL, DATE_COL])
     lag_cols = ["Intensity_Lag_1y"]
-    return out.dropna(subset=lag_cols), lag_cols
+    return out.dropna(subset=lag_cols).reset_index(drop=True), lag_cols
 
 
 def run_temporal_check(df: pd.DataFrame) -> dict:

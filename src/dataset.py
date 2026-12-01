@@ -1,17 +1,21 @@
-"""Construct the company-year teaching dataset.
+"""Construct the company-day teaching dataset.
 
 Companies are fictional. Sector levels follow published orders of magnitude:
 process industries and power generation are far more carbon-intensive per
 dollar of revenue than retail or software, and regional grid factors span
 roughly 0.25 to 0.70 tCO2e per MWh. The file is not a copy of any filing.
 
-Each company keeps one sector and one industry. Activity that is not part of
-that business is stored as 0. Emissions are then a noisy function of the
-drivers that belong to the sector, so a mill and a retailer are not on the
-same scale and are not driven by the same columns.
+Each company keeps one sector and one industry. Every calendar day from the
+first reporting year through the last is its own row. Energy and activity
+quantities are that day's amount; revenue, workforce, and management stay
+annual. Activity that is not part of the business is stored as 0. Emissions
+are then a noisy function of the drivers that belong to the sector, so a mill
+and a retailer are not on the same scale and are not driven by the same columns.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -23,6 +27,7 @@ from src.config import (
     COMPANIES_PER_INDUSTRY,
     DATASET_SEED,
     DATASET_YEARS,
+    DATE_COL,
     ENERGY_SECTOR,
     FEATURE_DICTIONARY,
     FEATURE_GROUPS,
@@ -150,8 +155,9 @@ _NOUNS = (
 
 # unit, description. applies_to is derived from ZERO_OUTSIDE when present.
 _DETAILS: dict[str, tuple[str, str]] = {
-    COMPANY_COL: ("id", "Fictional company identifier. Constant across years."),
+    COMPANY_COL: ("id", "Fictional company identifier. Constant across days."),
     COMPANY_NAME_COL: ("name", "Fictional name. Not a listed company."),
+    DATE_COL: ("date", "Calendar date. One row is one company on this day."),
     SECTOR_COL: ("category", "Sector the company operates in. Constant across years."),
     INDUSTRY_COL: ("category", "Industry inside the sector. Constant across years."),
     "Region": ("category", "Headquarters region. Sets the external grid factor."),
@@ -163,19 +169,22 @@ _DETAILS: dict[str, tuple[str, str]] = {
     "Total_Assets_USD_Millions": ("million USD", "Total assets at year end."),
     "Operating_Sites": ("sites", "Stores, plants, or other operated sites."),
     "Floor_Area_m2": ("m2", "Operated floor area, excluding farmland."),
-    "Purchased_Electricity_MWh": ("MWh", "Electricity bought from the grid."),
-    "Fuel_Consumption_GJ": ("GJ", "Fuel burned on site or in the company's vehicles."),
+    "Purchased_Electricity_MWh": ("MWh", "Electricity bought from the grid on this date."),
+    "Fuel_Consumption_GJ": ("GJ", "Fuel burned on site or in the company's vehicles on this date."),
     "Renewable_Electricity_Share": ("share", "Share of purchased electricity that is renewable."),
-    "Onsite_Generation_MWh": ("MWh", "Electricity generated on site. 0 where the company does not generate."),
+    "Onsite_Generation_MWh": (
+        "MWh",
+        "Electricity generated on site on this date. 0 where the company does not generate.",
+    ),
     "Grid_Emission_Factor_t_per_MWh": (
         "tCO2e/MWh",
         "Regional grid factor for the year. External; not computed from the company.",
     ),
     "Energy_Price_USD_per_MWh": ("USD/MWh", "Average price the company paid for electricity."),
-    "Steam_Purchased_GJ": ("GJ", "Purchased steam. 0 for businesses that do not buy steam."),
+    "Steam_Purchased_GJ": ("GJ", "Steam purchased on this date. 0 for businesses that do not buy steam."),
     "Process_Throughput_Tonnes": (
         "tonnes",
-        "Physical output of a process plant. 0 outside heavy manufacturing.",
+        "Physical output of a process plant on this date. 0 outside heavy manufacturing.",
     ),
     "Thermal_Efficiency_Percent": (
         "percent",
@@ -183,25 +192,31 @@ _DETAILS: dict[str, tuple[str, str]] = {
     ),
     "Material_Input_Tonnes": (
         "tonnes",
-        "Raw material processed. Used by manufacturing and agriculture.",
+        "Raw material processed on this date. Used by manufacturing and agriculture.",
     ),
     "Recycled_Input_Share": ("share", "Share of process input that is recycled. 0 outside manufacturing."),
-    "Freight_Tonne_Km": ("tonne-km", "Freight moved for the company, all modes."),
+    "Freight_Tonne_Km": ("tonne-km", "Freight moved for the company on this date, all modes."),
     "Road_Freight_Share": ("share", "Share of freight tonne-km moved by road."),
     "Air_Freight_Share": ("share", "Share of freight tonne-km moved by air."),
-    "Vehicle_Km": ("km", "Distance traveled by the company's own vehicles. 0 outside transport."),
+    "Vehicle_Km": (
+        "km",
+        "Distance traveled by the company's own vehicles on this date. 0 outside transport.",
+    ),
     "Average_Load_Factor": (
         "share",
         "Share of vehicle capacity that is used. 0 outside transport.",
     ),
-    "Generation_MWh": ("MWh", "Electricity generated for sale. 0 outside the energy sector."),
+    "Generation_MWh": (
+        "MWh",
+        "Electricity generated for sale on this date. 0 outside the energy sector.",
+    ),
     "Fossil_Generation_Share": (
         "share",
         "Share of generated electricity from fossil fuel. 0 outside the energy sector.",
     ),
     "Data_Center_IT_Load_MWh": (
         "MWh",
-        "Electricity consumed by IT equipment. 0 outside information technology.",
+        "Electricity consumed by IT equipment on this date. 0 outside information technology.",
     ),
     "Power_Usage_Effectiveness": (
         "ratio",
@@ -245,15 +260,19 @@ _DETAILS: dict[str, tuple[str, str]] = {
     "RD_Share_of_Revenue": ("share", "Research and development divided by revenue."),
     "Debt_to_Assets": ("ratio", "Total debt divided by total assets."),
     "Environmental_Capex_Share": ("share", "Capital expenditure tagged as environmental, divided by revenue."),
-    "Water_Withdrawal_m3": ("m3", "Water withdrawn. Not a greenhouse-gas total."),
-    "Waste_Generated_Tonnes": ("tonnes", "Waste generated. Not a greenhouse-gas total."),
+    "Water_Withdrawal_m3": ("m3", "Water withdrawn on this date. Not a greenhouse-gas total."),
+    "Waste_Generated_Tonnes": ("tonnes", "Waste generated on this date. Not a greenhouse-gas total."),
     "Waste_Recycled_Share": ("share", "Share of waste sent to recycling."),
-    SCOPE1_COL: ("tCO2e", "Direct emissions. Used only to build the targets."),
-    SCOPE2_COL: ("tCO2e", "Indirect emissions from purchased energy. Used only to build the targets."),
-    OPERATIONAL_COL: ("tCO2e", "Scope 1 plus scope 2. Used only to build the targets."),
+    SCOPE1_COL: ("tCO2e", "Direct emissions on this date. Used only to build the targets."),
+    SCOPE2_COL: (
+        "tCO2e",
+        "Indirect emissions from purchased energy on this date. Used only to build the targets.",
+    ),
+    OPERATIONAL_COL: ("tCO2e", "Scope 1 plus scope 2 on this date. Used only to build the targets."),
     INTENSITY_COL: (
         "tCO2e per million USD",
-        "Operational emissions divided by revenue. The targets are this intensity versus sector peers.",
+        "This date's operational emissions, scaled to a full year, divided by annual revenue. "
+        "The targets compare this intensity with sector peers.",
     ),
 }
 
@@ -797,8 +816,232 @@ def _shock_drivers(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     return out
 
 
+# Annual totals are spread across the calendar. Amplitude and phase differ by
+# column so two flows do not share one seasonal factor. Weekend multipliers
+# differ by sector. Each column is then rescaled so its mean factor is 1.
+_DAILY_FLOWS = (
+    "Purchased_Electricity_MWh",
+    "Fuel_Consumption_GJ",
+    "Onsite_Generation_MWh",
+    "Steam_Purchased_GJ",
+    "Process_Throughput_Tonnes",
+    "Material_Input_Tonnes",
+    "Freight_Tonne_Km",
+    "Vehicle_Km",
+    "Generation_MWh",
+    "Data_Center_IT_Load_MWh",
+    "Water_Withdrawal_m3",
+    "Waste_Generated_Tonnes",
+)
+# (amplitude, phase in radians, weekend multiplier by sector)
+_FLOW_SEASON: dict[str, tuple[float, float, dict[str, float]]] = {
+    "Purchased_Electricity_MWh": (
+        0.18,
+        0.4,
+        {
+            RETAIL_SECTOR: 1.20,
+            IT_SECTOR: 0.90,
+            MANUFACTURING_SECTOR: 0.55,
+            ENERGY_SECTOR: 0.93,
+            TRANSPORT_SECTOR: 0.74,
+            AGRICULTURE_SECTOR: 0.86,
+        },
+    ),
+    "Fuel_Consumption_GJ": (
+        0.30,
+        1.3,
+        {
+            MANUFACTURING_SECTOR: 0.48,
+            TRANSPORT_SECTOR: 0.60,
+            RETAIL_SECTOR: 0.82,
+            ENERGY_SECTOR: 0.88,
+            AGRICULTURE_SECTOR: 0.76,
+            IT_SECTOR: 0.92,
+        },
+    ),
+    "Onsite_Generation_MWh": (
+        0.14,
+        2.1,
+        {
+            MANUFACTURING_SECTOR: 0.60,
+            ENERGY_SECTOR: 0.95,
+            TRANSPORT_SECTOR: 0.70,
+            IT_SECTOR: 0.88,
+        },
+    ),
+    "Steam_Purchased_GJ": (
+        0.22,
+        0.9,
+        {MANUFACTURING_SECTOR: 0.50, ENERGY_SECTOR: 0.90},
+    ),
+    "Process_Throughput_Tonnes": (
+        0.12,
+        2.6,
+        {MANUFACTURING_SECTOR: 0.42},
+    ),
+    "Material_Input_Tonnes": (
+        0.16,
+        1.8,
+        {MANUFACTURING_SECTOR: 0.45, AGRICULTURE_SECTOR: 0.70},
+    ),
+    "Freight_Tonne_Km": (
+        0.20,
+        0.2,
+        {
+            RETAIL_SECTOR: 0.78,
+            MANUFACTURING_SECTOR: 0.58,
+            TRANSPORT_SECTOR: 0.55,
+            ENERGY_SECTOR: 0.80,
+            AGRICULTURE_SECTOR: 0.72,
+            IT_SECTOR: 0.84,
+        },
+    ),
+    "Vehicle_Km": (0.15, 2.4, {TRANSPORT_SECTOR: 0.52}),
+    "Generation_MWh": (0.26, 0.6, {ENERGY_SECTOR: 0.94}),
+    "Data_Center_IT_Load_MWh": (0.10, 1.7, {IT_SECTOR: 0.86}),
+    "Water_Withdrawal_m3": (
+        0.24,
+        2.8,
+        {
+            AGRICULTURE_SECTOR: 0.90,
+            MANUFACTURING_SECTOR: 0.70,
+            ENERGY_SECTOR: 0.92,
+            RETAIL_SECTOR: 0.85,
+            TRANSPORT_SECTOR: 0.80,
+            IT_SECTOR: 0.88,
+        },
+    ),
+    "Waste_Generated_Tonnes": (
+        0.14,
+        1.1,
+        {
+            RETAIL_SECTOR: 1.15,
+            MANUFACTURING_SECTOR: 0.60,
+            ENERGY_SECTOR: 0.85,
+            TRANSPORT_SECTOR: 0.75,
+            AGRICULTURE_SECTOR: 0.80,
+            IT_SECTOR: 0.90,
+        },
+    ),
+}
+_DAILY_FLOW_NOISE = 0.12
+_STORED_SIGNIFICANT_DIGITS = 4
+
+
+def _mean_one_lognormal(rng: np.random.Generator, sigma: float, size: int) -> np.ndarray:
+    """Lognormal shock whose expected value is 1."""
+    return np.exp(rng.normal(-0.5 * sigma * sigma, sigma, size))
+
+
+def _days_in_year(dates: pd.Series) -> np.ndarray:
+    return np.where(pd.to_datetime(dates).dt.is_leap_year.to_numpy(), 366.0, 365.0)
+
+
+def _seasonal_factor(
+    column: str,
+    sector: np.ndarray,
+    theta: np.ndarray,
+    weekend: np.ndarray,
+) -> np.ndarray:
+    amplitude, phase, weekend_by_sector = _FLOW_SEASON[column]
+    factor = (1.0 + amplitude * np.cos(theta - phase)).astype(float)
+    for name, weekend_value in weekend_by_sector.items():
+        factor[(sector == name) & weekend] *= weekend_value
+    for name in np.unique(sector):
+        mask = sector == name
+        factor[mask] = factor[mask] / factor[mask].mean()
+    return factor
+
+
+def _jitter_positive(
+    values: np.ndarray,
+    sigma: float,
+    low: float,
+    high: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    out = np.array(values, dtype=float, copy=True)
+    mask = out > 0
+    if mask.any():
+        out[mask] = _clip(out[mask] + rng.normal(0.0, sigma, int(mask.sum())), low, high)
+    return out
+
+
+def _expand_to_days(panel: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
+    """One row per company per calendar day. Annual flows become that day's amount."""
+    parts: list[pd.DataFrame] = []
+    for year, part in panel.groupby(YEAR_COL, sort=True):
+        part = part.reset_index(drop=True)
+        dates = pd.date_range(f"{int(year)}-01-01", f"{int(year)}-12-31", freq="D")
+        n_companies = len(part)
+        n_days = len(dates)
+        company_index = np.repeat(np.arange(n_companies), n_days)
+        day_index = np.tile(np.arange(n_days), n_companies)
+        block = part.iloc[company_index].reset_index(drop=True)
+        day_dates = dates[day_index]
+        block[DATE_COL] = day_dates.strftime("%Y-%m-%d")
+        theta = 2.0 * np.pi * (day_dates.day_of_year.to_numpy() - 1) / 365.25
+        weekend = day_dates.day_of_week.to_numpy() >= 5
+        sector = block[SECTOR_COL].to_numpy()
+        for column in _DAILY_FLOWS:
+            annual = block[column].to_numpy(dtype=float)
+            active = annual > 0
+            factor = _seasonal_factor(column, sector, theta, weekend)
+            factor = factor * _mean_one_lognormal(rng, _DAILY_FLOW_NOISE, len(block))
+            daily = np.where(active, annual / n_days * factor, 0.0)
+            block[column] = daily
+        block["Thermal_Efficiency_Percent"] = _clip(
+            block["Thermal_Efficiency_Percent"].to_numpy(dtype=float)
+            + rng.normal(0.0, 2.5, len(block)),
+            28.0,
+            92.0,
+        )
+        block["Renewable_Electricity_Share"] = _clip(
+            block["Renewable_Electricity_Share"].to_numpy(dtype=float)
+            + rng.normal(0.0, 0.03, len(block)),
+            0.01,
+            0.95,
+        )
+        for column, sigma, low, high in (
+            ("Recycled_Input_Share", 0.035, 0.01, 0.85),
+            ("Fossil_Generation_Share", 0.035, 0.05, 0.99),
+            ("Average_Load_Factor", 0.03, 0.2, 0.95),
+            ("Power_Usage_Effectiveness", 0.035, 1.05, 2.1),
+            ("Cold_Chain_Share", 0.025, 0.0, 0.98),
+        ):
+            block[column] = _jitter_positive(
+                block[column].to_numpy(dtype=float), sigma, low, high, rng
+            )
+        air = _clip(
+            block["Air_Freight_Share"].to_numpy(dtype=float) + rng.normal(0.0, 0.015, len(block)),
+            0.0,
+            0.75,
+        )
+        road = block["Road_Freight_Share"].to_numpy(dtype=float)
+        total = road + air
+        scale = np.where(total > 0.97, 0.97 / total, 1.0)
+        block["Road_Freight_Share"] = road * scale
+        block["Air_Freight_Share"] = air * scale
+        parts.append(block)
+    return pd.concat(parts, ignore_index=True)
+
+
+def _round_significant(values: np.ndarray, digits: int = _STORED_SIGNIFICANT_DIGITS) -> np.ndarray:
+    """Round each nonzero value to ``digits`` significant figures. Zeros stay zero."""
+    out = np.array(values, dtype=float, copy=True)
+    nonzero = np.isfinite(out) & (out != 0.0)
+    if not nonzero.any():
+        return out
+    exponents = np.floor(np.log10(np.abs(out[nonzero]))).astype(int)
+    scale = np.ones(out.shape, dtype=float)
+    scale[nonzero] = np.power(10.0, (digits - 1 - exponents).astype(float))
+    rounded = np.round(out * scale) / scale
+    rounded[~nonzero] = 0.0
+    return rounded
+
+
 def _add_emissions(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
-    out = _shock_drivers(df, rng)
+    out = _expand_to_days(_shock_drivers(df, rng), rng)
     sector = out[SECTOR_COL].to_numpy()
     industry = out[INDUSTRY_COL].to_numpy()
     revenue = out[REVENUE_COL].to_numpy()
@@ -892,8 +1135,10 @@ def _add_emissions(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     )
 
     log_intensity += rng.normal(0.0, 0.06, len(out))
+    # The formula's level is an annual intensity. Store the day's tonnes, and
+    # keep intensity as that day scaled back up to a full year.
     intensity = np.exp(log_intensity)
-    operational = intensity * revenue
+    operational = intensity * revenue / _days_in_year(out[DATE_COL])
 
     share = np.full(len(out), 0.50)
     share[mfg] = 0.88
@@ -930,7 +1175,10 @@ def _finalize(df: pd.DataFrame) -> pd.DataFrame:
     out["Operating_Sites"] = np.maximum(out["Operating_Sites"], 1)
     out["Supplier_Count"] = np.maximum(out["Supplier_Count"], 5)
     out[REVENUE_COL] = np.maximum(out[REVENUE_COL], 5.0)
-    out[INTENSITY_COL] = out[OPERATIONAL_COL] / out[REVENUE_COL]
+    out[INTENSITY_COL] = out[OPERATIONAL_COL] * _days_in_year(out[DATE_COL]) / out[REVENUE_COL]
+    for column in out.columns:
+        if pd.api.types.is_float_dtype(out[column]):
+            out[column] = _round_significant(out[column].to_numpy(dtype=float))
     columns = [
         *ID_COLS,
         *operational_feature_names(),
@@ -942,7 +1190,7 @@ def _finalize(df: pd.DataFrame) -> pd.DataFrame:
     missing = [column for column in columns if column not in out.columns]
     if missing:
         raise ValueError(f"Generator did not fill {missing}.")
-    return out[columns].sort_values([COMPANY_COL, YEAR_COL]).reset_index(drop=True)
+    return out[columns].sort_values([COMPANY_COL, DATE_COL]).reset_index(drop=True)
 
 
 def build_dataset(
@@ -950,7 +1198,7 @@ def build_dataset(
     years: tuple[int, ...] = DATASET_YEARS,
     seed: int = DATASET_SEED,
 ) -> pd.DataFrame:
-    """One row per company-year. Sector and industry do not change inside a company."""
+    """One row per company per calendar day. Sector and industry stay fixed."""
     rng = np.random.default_rng(seed)
     companies = _company_frame(rng, n_per_industry)
     panel = _panel(companies, years, rng)
@@ -1054,6 +1302,7 @@ def validate_dataset(df: pd.DataFrame) -> dict[str, float | str]:
     industry_n = df.groupby(COMPANY_COL)[INDUSTRY_COL].nunique()
     if sector_n.max() != 1 or industry_n.max() != 1:
         raise ValueError("Sector and industry must be constant inside each company.")
+    _assert_complete_calendar(df)
 
     retail = df[SECTOR_COL] == RETAIL_SECTOR
     manufacturing = df[SECTOR_COL] == MANUFACTURING_SECTOR
@@ -1094,6 +1343,7 @@ def validate_dataset(df: pd.DataFrame) -> dict[str, float | str]:
     return {
         "n_rows": float(len(df)),
         "n_companies": float(df[COMPANY_COL].nunique()),
+        "n_days": float(pd.to_datetime(df[DATE_COL]).nunique()),
         "n_features": float(len(features)),
         "max_abs_correlation": pairs[0][2],
         "max_abs_correlation_pair": f"{pairs[0][0]} & {pairs[0][1]}",
@@ -1101,8 +1351,56 @@ def validate_dataset(df: pd.DataFrame) -> dict[str, float | str]:
     }
 
 
+def _assert_complete_calendar(df: pd.DataFrame) -> None:
+    """Every company has every calendar day of every reporting year, once."""
+    if DATE_COL not in df.columns:
+        raise ValueError("Dataset must include Date, with one row per company per day.")
+    dates = pd.to_datetime(df[DATE_COL], errors="coerce")
+    if dates.isna().any():
+        raise ValueError("Date must be a calendar date.")
+    if not np.array_equal(dates.dt.year.to_numpy(), df[YEAR_COL].to_numpy()):
+        raise ValueError("Reporting_Year must match the calendar year of Date.")
+    expected = {
+        int(year): len(pd.date_range(f"{int(year)}-01-01", f"{int(year)}-12-31"))
+        for year in pd.unique(df[YEAR_COL])
+    }
+    counted = (
+        df.groupby([COMPANY_COL, YEAR_COL], sort=False)[DATE_COL]
+        .agg(["size", "nunique"])
+        .reset_index()
+    )
+    for row in counted.itertuples(index=False):
+        company, year, size, nunique = row
+        wanted = expected[int(year)]
+        if int(size) != wanted or int(nunique) != wanted:
+            raise ValueError(
+                f"{company} {int(year)} has {int(nunique)} distinct dates "
+                f"({int(size)} rows); expected {wanted} calendar days."
+            )
+    years_per_company = df.groupby(COMPANY_COL)[YEAR_COL].nunique()
+    if int(years_per_company.min()) != len(expected):
+        raise ValueError("Every company must appear in every reporting year.")
+
+
+def _format_number(value: float) -> str:
+    if not np.isfinite(value) or value == 0.0:
+        return "0"
+    return np.format_float_positional(float(value), unique=True, trim="-")
+
+
+def _write_compact_csv(df: pd.DataFrame, path: Path) -> None:
+    """Write floats with their shortest round-trip form so the daily file stays readable."""
+    formatted = df.copy()
+    for column in formatted.columns:
+        if pd.api.types.is_float_dtype(formatted[column]):
+            formatted[column] = [
+                _format_number(value) for value in formatted[column].to_numpy(dtype=float)
+            ]
+    formatted.to_csv(path, index=False)
+
+
 def write_dataset(df: pd.DataFrame) -> None:
     FULL_DATA.parent.mkdir(parents=True, exist_ok=True)
     FEATURE_DICTIONARY.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(FULL_DATA, index=False)
+    _write_compact_csv(df, FULL_DATA)
     feature_dictionary_frame().to_csv(FEATURE_DICTIONARY, index=False)
