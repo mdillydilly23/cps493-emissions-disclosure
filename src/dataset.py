@@ -15,37 +15,26 @@ and a retailer are not on the same scale and are not driven by the same columns.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 
 from src.config import (
     AGRICULTURE_SECTOR,
+    COMPANIES_PER_INDUSTRY,
     COMPANY_COL,
     COMPANY_NAME_COL,
-    COMPANIES_PER_INDUSTRY,
     DATASET_SEED,
     DATASET_YEARS,
     DATE_COL,
     ENERGY_SECTOR,
-    FEATURE_DICTIONARY,
-    FEATURE_GROUPS,
-    FULL_DATA,
-    HIGH_EMITTER_TRAIN_QUANTILE,
     ID_COLS,
     INDUSTRY_COL,
-    CLASSIFICATION_TARGET,
     INTENSITY_COL,
     IT_SECTOR,
-    LEAKAGE_COLS,
     MANUFACTURING_SECTOR,
-    MAX_FEATURE_CORRELATION,
-    MIN_OPERATIONAL_FEATURES,
     OPERATIONAL_COL,
-    REGRESSION_TARGET,
-    REVENUE_COL,
     RETAIL_SECTOR,
+    REVENUE_COL,
     SCOPE1_COL,
     SCOPE2_COL,
     SECTOR_COL,
@@ -199,7 +188,7 @@ _DETAILS: dict[str, tuple[str, str]] = {
     "Road_Freight_Share": ("share", "Share of freight tonne-km moved by road."),
     "Air_Freight_Share": ("share", "Share of freight tonne-km moved by air."),
     "Vehicle_Km": (
-        "km",
+        "vehicle-km",
         "Distance traveled by the company's own vehicles on this date. 0 outside transport.",
     ),
     "Average_Load_Factor": (
@@ -226,7 +215,7 @@ _DETAILS: dict[str, tuple[str, str]] = {
     "Fertilizer_kg_per_Ha": ("kg/ha", "Fertilizer applied per hectare. 0 outside agriculture."),
     "Livestock_Animal_Units": (
         "animal units",
-        "Livestock intensity. 0 outside agriculture, and 0 for crop specialists.",
+        "Livestock held, in animal units. 0 outside agriculture, and 0 for crop specialists.",
     ),
     "Supplier_Count": ("suppliers", "Number of suppliers paid during the year."),
     "Average_Supplier_Distance_Km": ("km", "Average distance to direct suppliers."),
@@ -275,6 +264,47 @@ _DETAILS: dict[str, tuple[str, str]] = {
         "The targets compare this intensity with sector peers.",
     ),
 }
+
+
+_DRIVERS = {
+    SECTOR_COL, INDUSTRY_COL, REVENUE_COL,
+    "Process_Throughput_Tonnes", "Fuel_Consumption_GJ", "Thermal_Efficiency_Percent",
+    "Recycled_Input_Share", "Purchased_Electricity_MWh", "Floor_Area_m2",
+    "Grid_Emission_Factor_t_per_MWh", "Renewable_Electricity_Share", "Cold_Chain_Share",
+    "Generation_MWh", "Fossil_Generation_Share", "Vehicle_Km", "Average_Load_Factor",
+    "Air_Freight_Share", "Agricultural_Land_Ha", "Fertilizer_kg_per_Ha",
+    "Livestock_Animal_Units", "Data_Center_IT_Load_MWh", "Power_Usage_Effectiveness",
+}
+_INDIRECT = {"Region", YEAR_COL}
+_PROXIES = {
+    "Employees", "Total_Assets_USD_Millions", "Operating_Sites", "Onsite_Generation_MWh",
+    "Steam_Purchased_GJ", "Energy_Price_USD_per_MWh", "Material_Input_Tonnes",
+    "Freight_Tonne_Km", "Road_Freight_Share", "Water_Withdrawal_m3", "Waste_Generated_Tonnes",
+}
+SIGNAL_DESCRIPTIONS = {
+    "driver": "Enters the generator's emissions equation (or sets the industry baseline).",
+    "indirect": "Sets the grid emission factor, which is a driver.",
+    "proxy": "Scales with company size or activity; correlated with drivers but not in the equation.",
+    "noise": "Drawn independently of emissions. A deliberate negative control.",
+}
+
+
+def feature_signal(name: str) -> str:
+    """How the generator uses a model input: driver, indirect, proxy, or noise (else not_a_feature)."""
+    if name in _DRIVERS:
+        return "driver"
+    if name in _INDIRECT:
+        return "indirect"
+    if name in _PROXIES:
+        return "proxy"
+    if name in operational_feature_names():
+        return "noise"
+    return "not_a_feature"
+
+
+def feature_units() -> dict[str, str]:
+    """Unit of every stored column, as written to the feature dictionary."""
+    return {name: unit for name, (unit, _) in _DETAILS.items()}
 
 
 def _by_sector(values: dict[str, float], sector: np.ndarray) -> np.ndarray:
@@ -539,7 +569,11 @@ def _company_frame(rng: np.random.Generator, n_per_industry: int) -> pd.DataFram
     )
     onsite = np.where(_mask(sector, ZERO_OUTSIDE["Onsite_Generation_MWh"]), onsite, 0.0)
     steam = sized(
-        {MANUFACTURING_SECTOR: 800_000, ENERGY_SECTOR: 500_000, **{name: 1.0 for name in SECTORS if name not in (MANUFACTURING_SECTOR, ENERGY_SECTOR)}},
+        {
+            MANUFACTURING_SECTOR: 800_000,
+            ENERGY_SECTOR: 500_000,
+            **{name: 1.0 for name in SECTORS if name not in (MANUFACTURING_SECTOR, ENERGY_SECTOR)},
+        },
         0.25,
         0.65,
     )
@@ -750,6 +784,10 @@ def _panel(companies: pd.DataFrame, years: tuple[int, ...], rng: np.random.Gener
     return panel
 
 
+# Standard deviation of the year-level log shock to each driver quantity.
+ANNUAL_QUANTITY_SHOCK_SIGMA = 0.22
+
+
 def _shock_drivers(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     """Year-level movement in the columns that enter the emission formulas.
 
@@ -771,7 +809,7 @@ def _shock_drivers(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
         "Floor_Area_m2",
     )
     for column in quantity_columns:
-        shock = np.exp(rng.normal(0.0, 0.22, n))
+        shock = np.exp(rng.normal(0.0, ANNUAL_QUANTITY_SHOCK_SIGMA, n))
         mask = out[column].to_numpy() > 0
         out.loc[mask, column] = out.loc[mask, column].to_numpy() * shock[mask]
 
@@ -1056,18 +1094,16 @@ def _add_emissions(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
         positive = np.maximum(values[mask], 1e-9)
         return np.log(positive / np.median(positive))
 
+    def centered(column: str, mask: np.ndarray) -> np.ndarray:
+        values = out.loc[mask, column].to_numpy()
+        return values - np.median(values)
+
     mfg = sector == MANUFACTURING_SECTOR
     log_intensity[mfg] += (
         0.65 * centered_log(rate("Process_Throughput_Tonnes"), mfg)
         + 0.55 * centered_log(rate("Fuel_Consumption_GJ"), mfg)
-        - 2.2 * (
-            out.loc[mfg, "Thermal_Efficiency_Percent"].to_numpy() / 100
-            - np.median(out.loc[mfg, "Thermal_Efficiency_Percent"].to_numpy() / 100)
-        )
-        - 1.5 * (
-            out.loc[mfg, "Recycled_Input_Share"].to_numpy()
-            - np.median(out.loc[mfg, "Recycled_Input_Share"].to_numpy())
-        )
+        - 2.2 * centered("Thermal_Efficiency_Percent", mfg) / 100
+        - 1.5 * centered("Recycled_Input_Share", mfg)
     )
 
     retail = sector == RETAIL_SECTOR
@@ -1075,40 +1111,22 @@ def _add_emissions(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
         0.85 * centered_log(rate("Purchased_Electricity_MWh"), retail)
         + 0.45 * centered_log(rate("Floor_Area_m2"), retail)
         + 1.60 * centered_log(out["Grid_Emission_Factor_t_per_MWh"].to_numpy(), retail)
-        - 1.80 * (
-            out.loc[retail, "Renewable_Electricity_Share"].to_numpy()
-            - np.median(out.loc[retail, "Renewable_Electricity_Share"].to_numpy())
-        )
-        + 0.55 * (
-            out.loc[retail, "Cold_Chain_Share"].to_numpy()
-            - np.median(out.loc[retail, "Cold_Chain_Share"].to_numpy())
-        )
+        - 1.80 * centered("Renewable_Electricity_Share", retail)
+        + 0.55 * centered("Cold_Chain_Share", retail)
     )
 
     energy = sector == ENERGY_SECTOR
     log_intensity[energy] += (
         0.75 * centered_log(rate("Generation_MWh"), energy)
-        + 1.40 * (
-            out.loc[energy, "Fossil_Generation_Share"].to_numpy()
-            - np.median(out.loc[energy, "Fossil_Generation_Share"].to_numpy())
-        )
-        - 0.40 * (
-            out.loc[energy, "Renewable_Electricity_Share"].to_numpy()
-            - np.median(out.loc[energy, "Renewable_Electricity_Share"].to_numpy())
-        )
+        + 1.40 * centered("Fossil_Generation_Share", energy)
+        - 0.40 * centered("Renewable_Electricity_Share", energy)
     )
 
     transport = sector == TRANSPORT_SECTOR
     log_intensity[transport] += (
         0.70 * centered_log(rate("Vehicle_Km"), transport)
-        - 1.20 * (
-            out.loc[transport, "Average_Load_Factor"].to_numpy()
-            - np.median(out.loc[transport, "Average_Load_Factor"].to_numpy())
-        )
-        + 1.10 * (
-            out.loc[transport, "Air_Freight_Share"].to_numpy()
-            - np.median(out.loc[transport, "Air_Freight_Share"].to_numpy())
-        )
+        - 1.20 * centered("Average_Load_Factor", transport)
+        + 1.10 * centered("Air_Freight_Share", transport)
     )
 
     agriculture = sector == AGRICULTURE_SECTOR
@@ -1124,15 +1142,9 @@ def _add_emissions(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     tech = sector == IT_SECTOR
     log_intensity[tech] += (
         0.75 * centered_log(rate("Data_Center_IT_Load_MWh"), tech)
-        + 0.90 * (
-            out.loc[tech, "Power_Usage_Effectiveness"].to_numpy()
-            - np.median(out.loc[tech, "Power_Usage_Effectiveness"].to_numpy())
-        )
+        + 0.90 * centered("Power_Usage_Effectiveness", tech)
         + 1.20 * centered_log(out["Grid_Emission_Factor_t_per_MWh"].to_numpy(), tech)
-        - 1.40 * (
-            out.loc[tech, "Renewable_Electricity_Share"].to_numpy()
-            - np.median(out.loc[tech, "Renewable_Electricity_Share"].to_numpy())
-        )
+        - 1.40 * centered("Renewable_Electricity_Share", tech)
     )
 
     log_intensity += rng.normal(0.0, 0.06, len(out))
@@ -1176,10 +1188,15 @@ def _finalize(df: pd.DataFrame) -> pd.DataFrame:
     out["Operating_Sites"] = np.maximum(out["Operating_Sites"], 1)
     out["Supplier_Count"] = np.maximum(out["Supplier_Count"], 5)
     out[REVENUE_COL] = np.maximum(out[REVENUE_COL], 5.0)
-    out[INTENSITY_COL] = out[OPERATIONAL_COL] * _days_in_year(out[DATE_COL]) / out[REVENUE_COL]
     for column in out.columns:
         if pd.api.types.is_float_dtype(out[column]):
             out[column] = _round_significant(out[column].to_numpy(dtype=float))
+    # Rebuild the identities from the stored (rounded) numbers, then round once more,
+    # so each identity holds to a single rounding (relative error <= 5e-4).
+    operational = out[SCOPE1_COL].to_numpy() + out[SCOPE2_COL].to_numpy()
+    out[OPERATIONAL_COL] = _round_significant(operational)
+    intensity = out[OPERATIONAL_COL].to_numpy() * _days_in_year(out[DATE_COL]) / out[REVENUE_COL].to_numpy()
+    out[INTENSITY_COL] = _round_significant(intensity)
     columns = [
         *ID_COLS,
         *operational_feature_names(),
@@ -1204,212 +1221,3 @@ def build_dataset(
     companies = _company_frame(rng, n_per_industry)
     panel = _panel(companies, years, rng)
     return _finalize(_add_emissions(panel, rng))
-
-
-def numeric_model_features(df: pd.DataFrame) -> list[str]:
-    return [
-        column
-        for column in operational_feature_names()
-        if column in df.columns and pd.api.types.is_numeric_dtype(df[column])
-    ]
-
-
-def top_correlations(df: pd.DataFrame, k: int = 8) -> list[tuple[str, str, float]]:
-    columns = numeric_model_features(df)
-    corr = np.array(df[columns].corr().abs().to_numpy(), dtype=float, copy=True)
-    np.fill_diagonal(corr, 0.0)
-    pairs: list[tuple[str, str, float]] = []
-    # Each unordered pair once: walk the upper triangle.
-    for i in range(len(columns)):
-        for j in range(i + 1, len(columns)):
-            value = corr[i, j]
-            if np.isnan(value):
-                continue
-            pairs.append((columns[i], columns[j], float(value)))
-    pairs.sort(key=lambda item: item[2], reverse=True)
-    return pairs[:k]
-
-
-def _applies_to(name: str) -> str:
-    allowed = ZERO_OUTSIDE.get(name)
-    if allowed is None:
-        return "All"
-    return "; ".join(sector for sector in SECTORS if sector in allowed)
-
-
-def feature_dictionary_frame() -> pd.DataFrame:
-    # The two targets are computed after the train/test split, so they are not
-    # columns of the CSV. Scope totals and intensity are stored and documented.
-    known = (set(ID_COLS) | set(operational_feature_names()) | set(LEAKAGE_COLS)) - {
-        REGRESSION_TARGET,
-        CLASSIFICATION_TARGET,
-    }
-    if set(_DETAILS) != known:
-        missing = known - set(_DETAILS)
-        extra = set(_DETAILS) - known
-        raise ValueError(f"Feature dictionary drift. Missing {missing}. Extra {extra}.")
-    group_of = {
-        column: group for group, columns in FEATURE_GROUPS.items() for column in columns
-    }
-    rows = []
-    stored_labels = [
-        column
-        for column in LEAKAGE_COLS
-        if column not in (REGRESSION_TARGET, CLASSIFICATION_TARGET)
-    ]
-    ordered = [*ID_COLS, *operational_feature_names(), *stored_labels]
-    for name in ordered:
-        unit, description = _DETAILS[name]
-        if name in ID_COLS:
-            group, role = "identifier", "identifier"
-        elif name in LEAKAGE_COLS:
-            group, role = "label", "leakage"
-        else:
-            group, role = group_of[name], "feature"
-        rows.append(
-            {
-                "column": name,
-                "group": group,
-                "unit": unit,
-                "applies_to": _applies_to(name),
-                "role": role,
-                "description": description,
-            }
-        )
-    return pd.DataFrame(rows)
-
-
-def validate_dataset(df: pd.DataFrame) -> dict[str, float | str]:
-    """Raise if the file is missing features, copies a column, or ignores sector."""
-    features = operational_feature_names()
-    if len(features) < MIN_OPERATIONAL_FEATURES:
-        raise ValueError(f"Need at least {MIN_OPERATIONAL_FEATURES} features, found {len(features)}.")
-    missing = [column for column in features if column not in df.columns]
-    if missing:
-        raise ValueError(f"Dataset is missing features: {missing}.")
-
-    numeric = numeric_model_features(df)
-    constant = [column for column in numeric if df[column].nunique(dropna=False) < 2]
-    if constant:
-        raise ValueError(f"Constant numeric features: {constant}.")
-    pairs = top_correlations(df, k=8)
-    if pairs and pairs[0][2] > MAX_FEATURE_CORRELATION:
-        rendered = ", ".join(f"{a} & {b} ({value:.3f})" for a, b, value in pairs)
-        raise ValueError(
-            f"Numeric features are not distinguishable. Highest |correlations|: {rendered}."
-        )
-
-    sector_n = df.groupby(COMPANY_COL)[SECTOR_COL].nunique()
-    industry_n = df.groupby(COMPANY_COL)[INDUSTRY_COL].nunique()
-    if sector_n.max() != 1 or industry_n.max() != 1:
-        raise ValueError("Sector and industry must be constant inside each company.")
-    n_days = _assert_complete_calendar(df)
-
-    retail = df[SECTOR_COL] == RETAIL_SECTOR
-    manufacturing = df[SECTOR_COL] == MANUFACTURING_SECTOR
-    for col, sectors in ZERO_OUTSIDE.items():
-        if df.loc[~df[SECTOR_COL].isin(sectors), col].ne(0).any():
-            raise ValueError(f"{col} has nonzero observations outside its applicable sectors.")
-    # The stored measurements were rounded independently to four significant digits.
-    if not np.allclose(df[SCOPE1_COL] + df[SCOPE2_COL], df[OPERATIONAL_COL], rtol=0.0015, atol=0):
-        raise ValueError("The scope components must sum to operational emissions.")
-    expected_intensity = df[OPERATIONAL_COL] * _days_in_year(df[DATE_COL]) / df[REVENUE_COL]
-    if not np.allclose(expected_intensity, df[INTENSITY_COL], rtol=0.0015, atol=0):
-        raise ValueError("Intensity must agree with annualized daily emissions per unit of revenue.")
-    crops = df[INDUSTRY_COL] == "Crops"
-    if not (df.loc[crops, "Livestock_Animal_Units"] == 0).all():
-        raise ValueError("Crop specialists must not carry livestock.")
-
-    intensity = df[INTENSITY_COL]
-    manufacturing_intensity = float(intensity[manufacturing].median())
-    retail_intensity = float(intensity[retail].median())
-    ratio = manufacturing_intensity / retail_intensity
-    if ratio < 10:
-        raise ValueError(
-            f"Heavy manufacturing intensity must be at least 10x retail; ratio is {ratio:.2f}."
-        )
-
-    retail_cut = float(intensity[retail].quantile(HIGH_EMITTER_TRAIN_QUANTILE))
-    manufacturing_tonnes = float(df.loc[manufacturing, OPERATIONAL_COL].median())
-    comparable = df.loc[
-        retail
-        & (intensity > retail_cut)
-        & (df[OPERATIONAL_COL] < manufacturing_tonnes)
-    ]
-    if comparable.empty:
-        raise ValueError(
-            "Expected a high-intensity retailer whose absolute tonnes sit below a typical mill."
-        )
-
-    if (df[REVENUE_COL] <= 0).any() or (df[OPERATIONAL_COL] <= 0).any():
-        raise ValueError("Revenue and operational emissions must be positive.")
-    if df[features + [SCOPE1_COL, SCOPE2_COL, OPERATIONAL_COL, INTENSITY_COL]].isna().any().any():
-        raise ValueError("Features and emission columns must not contain missing values.")
-
-    return {
-        "n_rows": float(len(df)),
-        "n_companies": float(df[COMPANY_COL].nunique()),
-        "n_days": float(n_days),
-        "n_features": float(len(features)),
-        "max_abs_correlation": pairs[0][2],
-        "max_abs_correlation_pair": f"{pairs[0][0]} & {pairs[0][1]}",
-        "manufacturing_to_retail_intensity_ratio": ratio,
-    }
-
-
-def _assert_complete_calendar(df: pd.DataFrame) -> int:
-    """Check that every company has each calendar day once and return the day count."""
-    if DATE_COL not in df.columns:
-        raise ValueError("Dataset must include Date, with one row per company per day.")
-    dates = pd.to_datetime(df[DATE_COL], errors="coerce", format="mixed").dt.normalize()
-    if dates.isna().any():
-        raise ValueError("Date must be a calendar date.")
-    if not np.array_equal(dates.dt.year.to_numpy(), df[YEAR_COL].to_numpy()):
-        raise ValueError("Reporting_Year must match the calendar year of Date.")
-    expected = {
-        int(year): len(pd.date_range(f"{int(year)}-01-01", f"{int(year)}-12-31"))
-        for year in pd.unique(df[YEAR_COL])
-    }
-    counted = (
-        dates.groupby([df[COMPANY_COL], df[YEAR_COL]], sort=False)
-        .agg(["size", "nunique"])
-        .reset_index()
-    )
-    for row in counted.itertuples(index=False):
-        company, year, size, nunique = row
-        wanted = expected[int(year)]
-        if int(size) != wanted or int(nunique) != wanted:
-            raise ValueError(
-                f"{company} {int(year)} has {int(nunique)} distinct dates "
-                f"({int(size)} rows); expected {wanted} calendar days."
-            )
-    years_per_company = df.groupby(COMPANY_COL)[YEAR_COL].nunique()
-    if int(years_per_company.min()) != len(expected):
-        raise ValueError("Every company must appear in every reporting year.")
-    return int(dates.nunique())
-
-
-def _format_number(value: float) -> str:
-    if not np.isfinite(value):
-        raise ValueError("Cannot write a non-finite dataset value.")
-    if value == 0.0:
-        return "0"
-    return np.format_float_positional(float(value), unique=True, trim="-")
-
-
-def _write_compact_csv(df: pd.DataFrame, path: Path) -> None:
-    """Write floats with their shortest round-trip form so the daily file stays readable."""
-    formatted = df.copy()
-    for column in formatted.columns:
-        if pd.api.types.is_float_dtype(formatted[column]):
-            formatted[column] = [
-                _format_number(value) for value in formatted[column].to_numpy(dtype=float)
-            ]
-    formatted.to_csv(path, index=False)
-
-
-def write_dataset(df: pd.DataFrame) -> None:
-    FULL_DATA.parent.mkdir(parents=True, exist_ok=True)
-    FEATURE_DICTIONARY.parent.mkdir(parents=True, exist_ok=True)
-    _write_compact_csv(df, FULL_DATA)
-    feature_dictionary_frame().to_csv(FEATURE_DICTIONARY, index=False)

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cps493-emissions-disclosure"
+version = "1.0.0"
+description = "Predict sector-relative corporate carbon intensity from a constructed company-day panel."
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "Mitchell Davis" }]
+dynamic = ["dependencies"]
+
+[tool.setuptools]
+packages = ["src", "scripts"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["B905"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src", "scripts"]

@@ -6,12 +6,12 @@ __pycache__/
 venv/
 .env
 
-# Data (download the Kaggle CSV into data/raw/; see data/raw/README.md)
+# Data: only the gzipped modeling file is committed (rebuild with scripts/build_sector_dataset.py).
 data/raw/*.csv
+data/raw/*.csv.gz
 !data/raw/.gitkeep
 !data/raw/README.md
-!data/raw/carbon_emission_sample.csv
-!data/raw/sector_company_year.csv
+!data/raw/sector_company_year.csv.gz
 
 # Outputs
 results/*
@@ -21,6 +21,9 @@ results/*
 !results/model_scores.csv
 !results/tuning_candidates.csv
 !results/split_and_balance.csv
+!results/sector_scores.csv
+!results/repeated_splits.csv
+!results/feature_group_importance_regression_operational.png
 !results/feature_weights_sector_drivers.png
 !results/feature_weights_logistic_disclosure.png
 
@@ -38,5 +41,6 @@ report/
 .idea/
 .vscode/
 
-# Test cache
+# Test and lint caches
 .pytest_cache/
+.ruff_cache/

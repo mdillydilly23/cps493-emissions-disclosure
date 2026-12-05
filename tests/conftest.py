@@ -1,30 +1,25 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from src.dataset import build_dataset  # noqa: E402
-from src.preprocess import clean_data  # noqa: E402
+from src.config import DATE_COL
+from src.dataset import build_dataset
+from src.preprocess import clean_data, company_train_test_split
 
 
 @pytest.fixture(scope="session")
 def raw_df():
-    """Daily rows for the model tests.
-
-    All 144 companies, and three complete years, so a linear model can beat a
-    mean baseline and a year-lag has a prior year to read. The committed file
-    is every day of 2020–2024.
-    """
+    """All 144 companies over three complete years, so a year lag has a prior year."""
     return build_dataset(n_per_industry=8, years=(2021, 2022, 2023))
 
 
 @pytest.fixture(scope="session")
 def df(raw_df):
     return clean_data(raw_df)
+
+
+@pytest.fixture(scope="session")
+def split(df):
+    # Every company and year, two days per month: keeps multi-model runs practical.
+    return company_train_test_split(df[df[DATE_COL].str[-2:].isin(["01", "15"])])
 
 
 @pytest.fixture(autouse=True)

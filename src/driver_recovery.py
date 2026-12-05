@@ -1,12 +1,26 @@
-"""Positive control: can held-out companies' synthetic sector drivers be recovered?"""
+"""Positive control: can held-out companies' synthetic sector drivers be recovered?
+
+The target is a company-year quantity, so the control works on company-year means:
+quantities per unit of revenue use that year's total activity.
+"""
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import make_pipeline
 
 from src.config import (
-    AGRICULTURE_SECTOR, ENERGY_SECTOR, INDUSTRY_COL, IT_SECTOR, MANUFACTURING_SECTOR,
-    REGRESSION_TARGET, RETAIL_SECTOR, REVENUE_COL, SECTOR_COL, TRANSPORT_SECTOR,
+    AGRICULTURE_SECTOR,
+    COMPANY_COL,
+    ENERGY_SECTOR,
+    INDUSTRY_COL,
+    IT_SECTOR,
+    MANUFACTURING_SECTOR,
+    REGRESSION_TARGET,
+    RETAIL_SECTOR,
+    REVENUE_COL,
+    SECTOR_COL,
+    TRANSPORT_SECTOR,
+    YEAR_COL,
 )
 from src.evaluation import company_group_splits, regression_metrics, summarize_folds
 from src.plots import save_driver_weights
@@ -27,6 +41,14 @@ DRIVERS = {
 }
 
 
+def company_years(frame: pd.DataFrame) -> pd.DataFrame:
+    numeric = frame.select_dtypes(include=[np.number]).columns.drop(YEAR_COL, errors="ignore")
+    keys = [COMPANY_COL, YEAR_COL]
+    means = frame.groupby(keys)[list(numeric)].mean()
+    labels = frame.groupby(keys)[[SECTOR_COL, INDUSTRY_COL]].first()
+    return means.join(labels).reset_index()
+
+
 def _features(frame, sector):
     quantities, rates = DRIVERS[sector]
     features = frame[[INDUSTRY_COL, *rates]].copy()
@@ -41,7 +63,8 @@ def _features(frame, sector):
 
 
 def _evaluate(train, test):
-    train, test = add_sector_relative_targets(train, test.reset_index(drop=True))
+    train, test = add_sector_relative_targets(train, test)
+    train, test = company_years(train), company_years(test)
     predictions = {name: pd.Series(index=test.index, dtype=float)
                    for name in ("industry_mean", "sector_driver_linear")}
     weights = {}
@@ -68,6 +91,7 @@ def driver_recovery(train, test):
     save_driver_weights(weights)
     folds = [_evaluate(train.iloc[tr], train.iloc[va])[0] for tr, va in company_group_splits(train)]
     return {
+        "unit": "company-year",
         "test": scores, "cv": {name: summarize_folds([f[name] for f in folds]) for name in scores} if folds else {},
         "standardized_driver_coefficients": weights,
         "interpretation": "Positive control informed by the simulator equations. Coefficients fit on training companies.",
