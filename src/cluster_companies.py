@@ -11,7 +11,7 @@ from sklearn.preprocessing import StandardScaler
 from src.config import (
     COMPANY_COL,
     INDUSTRY_COL,
-    LEAKAGE_COLS,
+    operational_feature_names,
     MANUFACTURING_SECTOR,
     OPERATIONAL_COL,
     RANDOM_STATE,
@@ -22,9 +22,8 @@ from src.plots import save_kmeans_plot, write_json
 
 def company_features(df: pd.DataFrame) -> pd.DataFrame:
     """Per-company averages. Sector labels and emission totals are not features."""
-    hold_out = {*LEAKAGE_COLS, COMPANY_COL}
     numeric = df.select_dtypes(include=[np.number]).columns
-    use = [column for column in numeric if column not in hold_out]
+    use = [column for column in operational_feature_names() if column in numeric]
     agg = df.groupby(COMPANY_COL)[use].mean()
     agg = agg.loc[:, agg.nunique() > 1]
     agg["mean_emissions"] = df.groupby(COMPANY_COL)[OPERATIONAL_COL].mean()
@@ -46,7 +45,8 @@ def _fit_kmeans(company_df: pd.DataFrame, max_k: int) -> dict | None:
     reserved = {COMPANY_COL, "mean_emissions", "sector", "industry"}
     feature_cols = [column for column in company_df.columns if column not in reserved]
     n_companies = len(company_df)
-    k_values = list(range(2, min(max_k, n_companies - 1) + 1))
+    distinct = len(company_df[feature_cols].drop_duplicates())
+    k_values = list(range(2, min(max_k, distinct, n_companies - 1) + 1))
     if not feature_cols or not k_values:
         return None
 
@@ -144,7 +144,10 @@ def run_kmeans(df: pd.DataFrame, max_k: int = 8) -> dict:
             "inertia_by_k": within["inertia_by_k"],
             "silhouette_by_k": within["silhouette_by_k"],
             "cluster_summary": within["cluster_summary"],
-            "industry_purity": _majority_share(manufacturing["industry"], within["labels"]),
+            "industry_purity": (
+                _majority_share(manufacturing["industry"], within["labels"])
+                if "industry" in manufacturing else None
+            ),
         }
 
     write_json("kmeans_summary.json", out)

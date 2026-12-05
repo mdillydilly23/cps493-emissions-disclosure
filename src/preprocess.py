@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-import warnings
-
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
-from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -17,9 +14,8 @@ from src.config import (
     FEATURE_SET_DISCLOSURE,
     FEATURE_SETS,
     HIGH_EMITTER_TRAIN_QUANTILE,
-    ID_COLS,
     INTENSITY_COL,
-    LEAKAGE_COLS,
+    operational_feature_names,
     OPERATIONAL_COL,
     RANDOM_STATE,
     REGRESSION_TARGET,
@@ -40,6 +36,10 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
             f"Expected columns {missing}. "
             "Run python scripts/build_sector_dataset.py to build the company-day file."
         )
+    for col in (REVENUE_COL, OPERATIONAL_COL, INTENSITY_COL):
+        out[col] = pd.to_numeric(out[col], errors="raise")
+        if not (np.isfinite(out[col]) & out[col].gt(0)).all():
+            raise ValueError(f"{col} must contain finite, positive values.")
     if YEAR_COL in out.columns:
         out[YEAR_COL] = pd.to_numeric(out[YEAR_COL], errors="coerce").astype(int)
 
@@ -71,6 +71,8 @@ def apply_sector_targets(df: pd.DataFrame, baselines: pd.DataFrame) -> pd.DataFr
     out = df.copy()
     median = out[SECTOR_COL].map(baselines["median"])
     threshold = out[SECTOR_COL].map(baselines["threshold"])
+    if median.isna().any() or threshold.isna().any():
+        raise ValueError("Every evaluation sector needs an intensity baseline from training.")
     intensity = out[INTENSITY_COL].to_numpy()
     out[REGRESSION_TARGET] = np.log(intensity) - np.log(median.to_numpy())
     out[CLASSIFICATION_TARGET] = (intensity > threshold.to_numpy()).astype(int)
@@ -92,10 +94,10 @@ def feature_columns(df: pd.DataFrame, feature_set: str) -> list[str]:
     """Columns allowed as model inputs. The single place where columns are excluded."""
     if feature_set not in FEATURE_SETS:
         raise ValueError(f"Unknown feature set {feature_set!r}; expected one of {FEATURE_SETS}.")
-    drop = {*ID_COLS, *LEAKAGE_COLS}
+    allowed = set(operational_feature_names()) | {"Intensity_Lag_1y"}
     if feature_set == FEATURE_SET_DISCLOSURE:
-        drop.update(DISCLOSURE_DROP_COLS)
-    return [c for c in df.columns if c not in drop]
+        allowed.difference_update(DISCLOSURE_DROP_COLS)
+    return [column for column in df.columns if column in allowed]
 
 
 def split_feature_types(df: pd.DataFrame, columns: list[str]) -> tuple[list[str], list[str]]:
@@ -110,44 +112,29 @@ def build_xy(
     return df[feature_columns(df, feature_set)], df[target].to_numpy()
 
 
-def company_train_test_split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def company_train_test_split(
+    df: pd.DataFrame, fraction: float = TEST_COMPANY_FRACTION, seed: int = RANDOM_STATE
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Hold out whole companies inside each sector.
 
     A test row never shares a company with a training row, and every sector
     that has at least two companies contributes held-out companies.
     """
-    n_companies = df[COMPANY_COL].nunique()
-    if n_companies < 5 or SECTOR_COL not in df.columns:
-        warnings.warn(
-            f"Only {n_companies} companies: falling back to a random row split, "
-            "so test rows share companies with training rows.",
-            stacklevel=2,
-        )
-        train, test = train_test_split(
-            df, test_size=TEST_COMPANY_FRACTION, random_state=RANDOM_STATE
-        )
-        return train.copy(), test.copy()
-
-    rng = np.random.default_rng(RANDOM_STATE)
+    if not 0 < fraction < 1:
+        raise ValueError("Holdout fraction must be between zero and one.")
+    rng = np.random.default_rng(seed)
     test_ids: list[str] = []
     for _, sub in df.groupby(SECTOR_COL):
         companies = np.array(sorted(sub[COMPANY_COL].unique()))
         if len(companies) < 2:
             continue
         rng.shuffle(companies)
-        n_test = int(round(len(companies) * TEST_COMPANY_FRACTION))
+        n_test = int(round(len(companies) * fraction))
         n_test = min(max(n_test, 1), len(companies) - 1)
         test_ids.extend(companies[:n_test].tolist())
 
     if not test_ids:
-        warnings.warn(
-            "Could not hold out any companies; falling back to a random row split.",
-            stacklevel=2,
-        )
-        train, test = train_test_split(
-            df, test_size=TEST_COMPANY_FRACTION, random_state=RANDOM_STATE
-        )
-        return train.copy(), test.copy()
+        raise ValueError("Holding out a company requires at least two companies in one sector.")
 
     test_mask = df[COMPANY_COL].isin(set(test_ids))
     return df.loc[~test_mask].copy(), df.loc[test_mask].copy()

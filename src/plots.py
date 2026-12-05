@@ -25,7 +25,7 @@ def _save(fig, filename: str) -> None:
 
 def write_json(filename: str, payload: dict) -> None:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    (RESULTS_DIR / filename).write_text(json.dumps(payload, indent=2))
+    (RESULTS_DIR / filename).write_text(json.dumps(payload, indent=2, allow_nan=False))
 
 
 def save_correlation_plot(df: pd.DataFrame) -> dict[str, float]:
@@ -47,15 +47,13 @@ def save_correlation_plot(df: pd.DataFrame) -> dict[str, float]:
 
 
 def save_regression_rmse_bars(models: dict[str, dict], feature_set: str) -> None:
-    names = [n for n in models if not n.endswith("_unlimited")]
-    rmses = [models[n]["metrics"]["test"]["rmse"] for n in names]
-    colors = ["#95a5a6" if n.startswith("baseline") else "#3498db" for n in names]
-
-    fig, ax = plt.subplots(figsize=(8, 4))
-    ax.bar(names, rmses, color=colors)
-    ax.set_ylabel("Test RMSE (log intensity vs sector)")
-    ax.set_title(f"Regression test RMSE — {feature_set} features")
-    ax.tick_params(axis="x", rotation=25)
+    names = list(models)
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4), sharey=True)
+    for ax, metric, label in zip(axes, ("rmse", "r2"), ("RMSE (log intensity ratio)", "R²")):
+        ax.barh(names, [models[n]["metrics"]["test"][metric] for n in names])
+        ax.axvline(0, color="black", linewidth=0.6)
+        ax.set_xlabel(label)
+    fig.suptitle(f"Regression on held-out companies ({feature_set})")
     _save(fig, f"regression_rmse_{feature_set}.png")
 
 
@@ -74,21 +72,15 @@ def save_regression_scatter(
 
 
 def save_overfitting_bars(limited: dict, unlimited: dict, feature_set: str) -> None:
-    labels = ["Train R²", "Test R²"]
-    limited_vals = [limited["train"]["r2"], limited["test"]["r2"]]
-    unlimited_vals = [unlimited["train"]["r2"], unlimited["test"]["r2"]]
-    x = np.arange(len(labels))
-    w = 0.35
-
-    fig, ax = plt.subplots(figsize=(6, 4))
-    ax.bar(x - w / 2, limited_vals, w, label="Tuned tree")
-    ax.bar(x + w / 2, unlimited_vals, w, label="Unrestricted tree")
-    ax.axhline(0, color="k", linewidth=0.6)
-    ax.set_xticks(x, labels)
-    ax.set_ylabel("R²")
-    ax.set_title(f"Tree overfitting — {feature_set} features")
-    ax.legend()
-    ax.set_ylim(min(0, *limited_vals, *unlimited_vals) - 0.05, 1.05)
+    fig, axes = plt.subplots(1, 2, figsize=(9, 4))
+    for ax, metric, label in zip(axes, ("rmse", "r2"), ("RMSE", "R²")):
+        for offset, metrics, name in ((-0.2, limited, "Tuned"), (0.2, unlimited, "Unrestricted")):
+            ax.bar(np.arange(2) + offset, [metrics[k][metric] for k in ("train", "test")],
+                   width=0.4, label=name)
+        ax.set_xticks([0, 1], ["Train", "Test"])
+        ax.set_ylabel(label)
+        ax.legend()
+    fig.suptitle(f"Tree generalization ({feature_set})")
     _save(fig, f"tree_overfitting_{feature_set}.png")
 
 
@@ -163,3 +155,20 @@ def save_kmeans_plot(
     ax2.legend()
     fig.suptitle(title)
     _save(fig, filename)
+
+
+def save_driver_weights(weights: dict) -> None:
+    """Plot the three largest absolute standardized slopes in each sector fit."""
+    fig, axes = plt.subplots(3, 2, figsize=(14, 8), sharex=True)
+    for ax, (sector, coefficients) in zip(axes.flat, sorted(weights.items())):
+        top = list(coefficients.items())[:3][::-1]
+        names = [name.replace("_", " ") for name, _ in top]
+        values = [value for _, value in top]
+        ax.barh(names, values, color=["#28648d" if v > 0 else "#aa5636" for v in values])
+        ax.axvline(0, color="black", linewidth=0.6)
+        ax.set_title(sector, loc="left")
+    for ax in axes.flat[len(weights):]:
+        ax.set_visible(False)
+    fig.suptitle("Largest learned slopes in the synthetic driver-recovery experiment")
+    fig.supxlabel("Change in fitted log intensity per training-sector standard deviation")
+    _save(fig, "feature_weights_sector_drivers.png")

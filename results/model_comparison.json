@@ -1,0 +1,3975 @@
+{
+  "data_path": "data/raw/sector_company_year.csv",
+  "data_diagnostics": {
+    "companies_by_sector": {
+      "Agriculture": 24,
+      "Energy": 24,
+      "Heavy Manufacturing": 24,
+      "Information Technology": 24,
+      "Retail": 24,
+      "Transport": 24
+    },
+    "duplicate_company_days": 0,
+    "structural_zero_violations": {
+      "Process_Throughput_Tonnes": 0,
+      "Recycled_Input_Share": 0,
+      "Material_Input_Tonnes": 0,
+      "Steam_Purchased_GJ": 0,
+      "Onsite_Generation_MWh": 0,
+      "Vehicle_Km": 0,
+      "Average_Load_Factor": 0,
+      "Generation_MWh": 0,
+      "Fossil_Generation_Share": 0,
+      "Data_Center_IT_Load_MWh": 0,
+      "Power_Usage_Effectiveness": 0,
+      "Agricultural_Land_Ha": 0,
+      "Fertilizer_kg_per_Ha": 0,
+      "Livestock_Animal_Units": 0,
+      "Cold_Chain_Share": 0
+    },
+    "industry_determines_sector": true,
+    "grid_factor_determined_by_region_and_year": true,
+    "n_rows": 263088,
+    "n_companies": 144,
+    "n_calendar_days": 1827,
+    "n_features_operational": 60,
+    "n_features_disclosure": 45,
+    "features_by_group": {
+      "context": 6,
+      "scale": 5,
+      "energy": 7,
+      "activity": 16,
+      "logistics": 4,
+      "management": 8,
+      "workforce": 6,
+      "financial": 5,
+      "other_environment": 3
+    },
+    "max_abs_feature_correlation": 0.778753087119715,
+    "max_abs_feature_correlation_pair": [
+      "Vehicle_Km",
+      "Average_Load_Factor"
+    ],
+    "sector_nunique_per_company_max": 1,
+    "industry_nunique_per_company_max": 1,
+    "intensity_median_by_sector": {
+      "Agriculture": 102.3,
+      "Energy": 496.6,
+      "Heavy Manufacturing": 1553.0,
+      "Information Technology": 24.22,
+      "Retail": 17.09,
+      "Transport": 168.3
+    },
+    "operational_median_tonnes_by_sector": {
+      "Agriculture": 64.05,
+      "Energy": 2133.0,
+      "Heavy Manufacturing": 4397.0,
+      "Information Technology": 72.18,
+      "Retail": 31.945,
+      "Transport": 298.75
+    },
+    "manufacturing_to_retail_intensity_ratio": 90.87185488589819,
+    "missing_raw_cells": 0
+  },
+  "company_holdout": {
+    "seed": 42,
+    "requested_test_fraction": 0.2,
+    "test_companies_by_sector": {
+      "Agriculture": [
+        "C106",
+        "C112",
+        "C113",
+        "C115",
+        "C116"
+      ],
+      "Energy": [
+        "C050",
+        "C055",
+        "C058",
+        "C067",
+        "C068"
+      ],
+      "Heavy Manufacturing": [
+        "C005",
+        "C013",
+        "C017",
+        "C019",
+        "C023"
+      ],
+      "Information Technology": [
+        "C123",
+        "C127",
+        "C129",
+        "C134",
+        "C139"
+      ],
+      "Retail": [
+        "C025",
+        "C028",
+        "C029",
+        "C034",
+        "C040"
+      ],
+      "Transport": [
+        "C084",
+        "C087",
+        "C088",
+        "C095",
+        "C096"
+      ]
+    }
+  },
+  "correlations_top": {
+    "Process_Throughput_Tonnes": 0.6050963878702463,
+    "Steam_Purchased_GJ": 0.5177359543505922,
+    "Waste_Generated_Tonnes": 0.4192673007919813,
+    "Recycled_Input_Share": 0.4134082536695491,
+    "Fuel_Consumption_GJ": 0.40749442558924365,
+    "Material_Input_Tonnes": 0.39630665818258576,
+    "Renewable_Electricity_Share": -0.22898569799612556,
+    "Onsite_Generation_MWh": 0.19997745589103055,
+    "Recordable_Injury_Rate": 0.19625914448969234,
+    "Power_Usage_Effectiveness": -0.17276232749373643,
+    "Operating_Sites": -0.15468544689885835,
+    "Female_Management_Percent": 0.15221492195175207
+  },
+  "regression": {
+    "task": "regression",
+    "n_train_rows": 208278,
+    "n_test_rows": 54810,
+    "n_train_companies": 114,
+    "n_test_companies": 30,
+    "feature_sets": {
+      "operational": {
+        "baseline_mean": {
+          "model": "baseline_mean",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "rmse": 1.158471887450139,
+              "mae": 0.930454659507473,
+              "r2": 0.0
+            },
+            "test": {
+              "rmse": 1.296777431129941,
+              "mae": 1.0315588415158574,
+              "r2": -0.04268247771507894
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 1.1865055539557232,
+                "mae": 0.9570148842158533,
+                "r2": -1.856790462380323
+              },
+              "Energy": {
+                "rmse": 0.8591009871540527,
+                "mae": 0.7247605966172292,
+                "r2": -0.07735700293462955
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.8786757716186697,
+                "mae": 1.5027327337960497,
+                "r2": -0.21672893693005357
+              },
+              "Information Technology": {
+                "rmse": 1.5770708322041327,
+                "mae": 1.3608290718425071,
+                "r2": -0.011398097877062252
+              },
+              "Retail": {
+                "rmse": 1.1405649607172468,
+                "mae": 0.9418170971098045,
+                "r2": -0.08744474765689692
+              },
+              "Transport": {
+                "rmse": 0.791502877669433,
+                "mae": 0.7021986655137008,
+                "r2": -3.1468278360053485
+              }
+            },
+            "cv": {
+              "rmse_mean": 1.2843415483241254,
+              "rmse_std": 0.1351021345367238,
+              "mae_mean": 1.0578550073062867,
+              "mae_std": 0.11582919136609841,
+              "r2_mean": -0.0027381464999213455,
+              "r2_std": 0.003836196055775902
+            }
+          }
+        },
+        "linear_regression": {
+          "model": "linear_regression",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "rmse": 0.37745697788151894,
+              "mae": 0.2926752739799703,
+              "r2": 0.8938392646155705
+            },
+            "test": {
+              "rmse": 1.0647976814526112,
+              "mae": 0.8134804667023702,
+              "r2": 0.29699990800724296
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 0.8855909122607508,
+                "mae": 0.7637268660404407,
+                "r2": -0.591494488127355
+              },
+              "Energy": {
+                "rmse": 0.4559247378861734,
+                "mae": 0.3738751311609754,
+                "r2": 0.6965706987137004
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.1998710039530114,
+                "mae": 1.0710148132508965,
+                "r2": 0.5036828475970268
+              },
+              "Information Technology": {
+                "rmse": 1.886642460563691,
+                "mae": 1.542919129360215,
+                "r2": -0.4474345740946364
+              },
+              "Retail": {
+                "rmse": 0.5787439200014092,
+                "mae": 0.49456826254096686,
+                "r2": 0.7200116042938085
+              },
+              "Transport": {
+                "rmse": 0.690341407564483,
+                "mae": 0.6347785978607277,
+                "r2": -2.154560465364744
+              }
+            },
+            "cv": {
+              "rmse_mean": 1.0022035777642033,
+              "rmse_std": 0.05500613712872174,
+              "mae_mean": 0.7925566372899521,
+              "mae_std": 0.06047990066560287,
+              "r2_mean": 0.36228505171568487,
+              "r2_std": 0.17072175077400917
+            }
+          }
+        },
+        "decision_tree_limited": {
+          "model": "decision_tree_limited",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "rmse": 0.8421252564270221,
+              "mae": 0.6778566239238598,
+              "r2": 0.47157617950245834
+            },
+            "test": {
+              "rmse": 1.1156580351689378,
+              "mae": 0.8777590801329117,
+              "r2": 0.22823801324244597
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 0.6756296549523015,
+                "mae": 0.52799474901945,
+                "r2": 0.07369023282381149
+              },
+              "Energy": {
+                "rmse": 1.0739984348188862,
+                "mae": 0.7818950516060209,
+                "r2": -0.6837534544072965
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.7260727584510418,
+                "mae": 1.4803261528890663,
+                "r2": -0.02708967775220783
+              },
+              "Information Technology": {
+                "rmse": 1.1760311567463342,
+                "mae": 1.082690019344007,
+                "r2": 0.43758436064733053
+              },
+              "Retail": {
+                "rmse": 0.8825785964202506,
+                "mae": 0.7228805958565035,
+                "r2": 0.34886066576503894
+              },
+              "Transport": {
+                "rmse": 0.8466921589418774,
+                "mae": 0.6707679120824223,
+                "r2": -3.745282633539979
+              }
+            },
+            "cv": {
+              "rmse_mean": 1.0717070613814268,
+              "rmse_std": 0.1227696858971179,
+              "mae_mean": 0.8584465063794111,
+              "mae_std": 0.07540145826366217,
+              "r2_mean": 0.29559084759622095,
+              "r2_std": 0.09710130556209524
+            }
+          }
+        },
+        "decision_tree_unlimited": {
+          "model": "decision_tree_unlimited",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "rmse": 0.0,
+              "mae": 0.0,
+              "r2": 1.0
+            },
+            "test": {
+              "rmse": 1.2704530247333399,
+              "mae": 1.0510680527091216,
+              "r2": -0.0007795245664705686
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 0.9140535289012739,
+                "mae": 0.8503846736622926,
+                "r2": -0.6954387139553451
+              },
+              "Energy": {
+                "rmse": 1.0594199581161898,
+                "mae": 0.7862561651059008,
+                "r2": -0.6383530851687984
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.4199230116577675,
+                "mae": 1.2748408801131055,
+                "r2": 0.30494405416298687
+              },
+              "Information Technology": {
+                "rmse": 1.4630256811186633,
+                "mae": 1.3271920236255055,
+                "r2": 0.129590479883122
+              },
+              "Retail": {
+                "rmse": 1.6804312021915782,
+                "mae": 1.3501223398874058,
+                "r2": -1.3605251002532754
+              },
+              "Transport": {
+                "rmse": 0.863693405686152,
+                "mae": 0.7176122338605193,
+                "r2": -3.937762718524306
+              }
+            },
+            "cv": {
+              "rmse_mean": 1.108281789838188,
+              "rmse_std": 0.14290768969432224,
+              "mae_mean": 0.8394009276915131,
+              "mae_std": 0.09037651377891966,
+              "r2_mean": 0.23573135752218147,
+              "r2_std": 0.17682540579816103
+            }
+          }
+        },
+        "random_forest": {
+          "model": "random_forest",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "rmse": 0.08016500428803187,
+              "mae": 0.060959230470174285,
+              "r2": 0.9952115093721404
+            },
+            "test": {
+              "rmse": 1.0343745095468542,
+              "mae": 0.8421607113651038,
+              "r2": 0.3365979529315828
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 0.8290961041649364,
+                "mae": 0.7204620775630902,
+                "r2": -0.3949177006155058
+              },
+              "Energy": {
+                "rmse": 1.108869406426305,
+                "mae": 0.8140860088285754,
+                "r2": -0.7948658967469218
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.3109868106339984,
+                "mae": 1.1381606237340303,
+                "r2": 0.4075021037825023
+              },
+              "Information Technology": {
+                "rmse": 0.8396392373106731,
+                "mae": 0.699476675533948,
+                "r2": 0.7133148587128768
+              },
+              "Retail": {
+                "rmse": 1.0881292135382807,
+                "mae": 0.8550166807184949,
+                "r2": 0.010244122712057102
+              },
+              "Transport": {
+                "rmse": 0.9459843517250586,
+                "mae": 0.8257622018124847,
+                "r2": -4.923507104731665
+              }
+            },
+            "cv": {
+              "rmse_mean": 0.9782237382296577,
+              "rmse_std": 0.12145471574401505,
+              "mae_mean": 0.7646067949924368,
+              "mae_std": 0.07171964516372718,
+              "r2_mean": 0.3930238294670804,
+              "r2_std": 0.18121815265863517
+            }
+          }
+        },
+        "hist_gradient_boosting": {
+          "model": "hist_gradient_boosting",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "rmse": 0.11123920822770847,
+              "mae": 0.08632255443598895,
+              "r2": 0.9907797057830624
+            },
+            "test": {
+              "rmse": 0.8790939108839266,
+              "mae": 0.6710581876055931,
+              "r2": 0.5208276695483076
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 0.7224914273233332,
+                "mae": 0.6874612678040881,
+                "r2": -0.05926404976896915
+              },
+              "Energy": {
+                "rmse": 0.9055014945848788,
+                "mae": 0.6485680621594148,
+                "r2": -0.1968770673398752
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.2862785560465724,
+                "mae": 1.0155448629409838,
+                "r2": 0.4296253350734266
+              },
+              "Information Technology": {
+                "rmse": 0.7688432140084397,
+                "mae": 0.5976573277464757,
+                "r2": 0.7596216750886903
+              },
+              "Retail": {
+                "rmse": 0.8556568834891293,
+                "mae": 0.6102974253820654,
+                "r2": 0.38797882842724696
+              },
+              "Transport": {
+                "rmse": 0.5631418044627948,
+                "mae": 0.46682017960053085,
+                "r2": -1.0991648470571604
+              }
+            },
+            "cv": {
+              "rmse_mean": 0.8897191932004788,
+              "rmse_std": 0.10252229881168107,
+              "mae_mean": 0.7026084848994888,
+              "mae_std": 0.07291811782489398,
+              "r2_mean": 0.5085244638069445,
+              "r2_std": 0.1030153571085851
+            }
+          }
+        },
+        "tree_best_params": {
+          "max_depth": 3,
+          "min_samples_leaf": 5
+        },
+        "tree_search": {
+          "selection_metric": "rmse",
+          "folds": 5,
+          "fit_row_cap": 25000,
+          "best_params": {
+            "max_depth": 3,
+            "min_samples_leaf": 5
+          },
+          "candidates": [
+            {
+              "params": {
+                "max_depth": 3,
+                "min_samples_leaf": 5
+              },
+              "rmse_mean": 1.1011998527700135,
+              "rmse_std": 0.1268729541982492,
+              "mae_mean": 0.880617271271044,
+              "mae_std": 0.084558673498492,
+              "r2_mean": 0.25456324779185363,
+              "r2_std": 0.11537077087285919
+            },
+            {
+              "params": {
+                "max_depth": 3,
+                "min_samples_leaf": 20
+              },
+              "rmse_mean": 1.1011998527700135,
+              "rmse_std": 0.1268729541982492,
+              "mae_mean": 0.880617271271044,
+              "mae_std": 0.084558673498492,
+              "r2_mean": 0.25456324779185363,
+              "r2_std": 0.11537077087285919
+            },
+            {
+              "params": {
+                "max_depth": 3,
+                "min_samples_leaf": 50
+              },
+              "rmse_mean": 1.1011998527700135,
+              "rmse_std": 0.1268729541982492,
+              "mae_mean": 0.880617271271044,
+              "mae_std": 0.084558673498492,
+              "r2_mean": 0.25456324779185363,
+              "r2_std": 0.11537077087285919
+            },
+            {
+              "params": {
+                "max_depth": 5,
+                "min_samples_leaf": 5
+              },
+              "rmse_mean": 1.1880924840393132,
+              "rmse_std": 0.12617374800121411,
+              "mae_mean": 0.9365249053049622,
+              "mae_std": 0.10740686628945031,
+              "r2_mean": 0.10491629684335155,
+              "r2_std": 0.24242567994762193
+            },
+            {
+              "params": {
+                "max_depth": 5,
+                "min_samples_leaf": 20
+              },
+              "rmse_mean": 1.1880733123153642,
+              "rmse_std": 0.1261481904829108,
+              "mae_mean": 0.9365063663899227,
+              "mae_std": 0.10738513228246174,
+              "r2_mean": 0.10494880789805827,
+              "r2_std": 0.24239149385284872
+            },
+            {
+              "params": {
+                "max_depth": 5,
+                "min_samples_leaf": 50
+              },
+              "rmse_mean": 1.1791216782460745,
+              "rmse_std": 0.11524036920927956,
+              "mae_mean": 0.9277136362705756,
+              "mae_std": 0.09645642141877404,
+              "r2_mean": 0.11980681294216647,
+              "r2_std": 0.22849917760730828
+            },
+            {
+              "params": {
+                "max_depth": 8,
+                "min_samples_leaf": 5
+              },
+              "rmse_mean": 1.238360902201124,
+              "rmse_std": 0.14425954689678755,
+              "mae_mean": 0.9752757653145047,
+              "mae_std": 0.10968250621117007,
+              "r2_mean": 0.03553570659286302,
+              "r2_std": 0.24510867524578442
+            },
+            {
+              "params": {
+                "max_depth": 8,
+                "min_samples_leaf": 20
+              },
+              "rmse_mean": 1.24140716783198,
+              "rmse_std": 0.13049713396147103,
+              "mae_mean": 0.9774069858165723,
+              "mae_std": 0.10613516186734913,
+              "r2_mean": 0.03266018790076832,
+              "r2_std": 0.2295313967309139
+            },
+            {
+              "params": {
+                "max_depth": 8,
+                "min_samples_leaf": 50
+              },
+              "rmse_mean": 1.24018841258864,
+              "rmse_std": 0.14003259747095614,
+              "mae_mean": 0.987956371193316,
+              "mae_std": 0.10974450976566923,
+              "r2_mean": 0.0331620107378928,
+              "r2_std": 0.24054386360058538
+            },
+            {
+              "params": {
+                "max_depth": 12,
+                "min_samples_leaf": 5
+              },
+              "rmse_mean": 1.2795032043264214,
+              "rmse_std": 0.20962043628915883,
+              "mae_mean": 0.9926273126491288,
+              "mae_std": 0.15482775282299366,
+              "r2_mean": -0.04129923882171582,
+              "r2_std": 0.34737851518129814
+            },
+            {
+              "params": {
+                "max_depth": 12,
+                "min_samples_leaf": 20
+              },
+              "rmse_mean": 1.2550528039379156,
+              "rmse_std": 0.1696474781770293,
+              "mae_mean": 0.9834732300631479,
+              "mae_std": 0.12944469401447364,
+              "r2_mean": 0.008407624701413496,
+              "r2_std": 0.2735403027333311
+            },
+            {
+              "params": {
+                "max_depth": 12,
+                "min_samples_leaf": 50
+              },
+              "rmse_mean": 1.2311363900365344,
+              "rmse_std": 0.18082300839624052,
+              "mae_mean": 0.9581282377981102,
+              "mae_std": 0.14100761234598433,
+              "r2_mean": 0.037038513555360406,
+              "r2_std": 0.2966045035286279
+            }
+          ]
+        },
+        "top_feature_importance": [
+          [
+            "Industry",
+            0.34643221228169263
+          ],
+          [
+            "RD_Share_of_Revenue",
+            0.2899206773643421
+          ],
+          [
+            "Livestock_Animal_Units",
+            0.2682493101464051
+          ],
+          [
+            "Company_Age_Years",
+            0.023030540758345187
+          ],
+          [
+            "Sector",
+            0.0
+          ],
+          [
+            "Region",
+            0.0
+          ],
+          [
+            "Reporting_Year",
+            0.0
+          ],
+          [
+            "Publicly_Listed",
+            0.0
+          ],
+          [
+            "Revenue_USD_Millions",
+            0.0
+          ],
+          [
+            "Employees",
+            0.0
+          ]
+        ]
+      },
+      "disclosure": {
+        "baseline_mean": {
+          "model": "baseline_mean",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "rmse": 1.158471887450139,
+              "mae": 0.930454659507473,
+              "r2": 0.0
+            },
+            "test": {
+              "rmse": 1.296777431129941,
+              "mae": 1.0315588415158574,
+              "r2": -0.04268247771507894
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 1.1865055539557232,
+                "mae": 0.9570148842158533,
+                "r2": -1.856790462380323
+              },
+              "Energy": {
+                "rmse": 0.8591009871540527,
+                "mae": 0.7247605966172292,
+                "r2": -0.07735700293462955
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.8786757716186697,
+                "mae": 1.5027327337960497,
+                "r2": -0.21672893693005357
+              },
+              "Information Technology": {
+                "rmse": 1.5770708322041327,
+                "mae": 1.3608290718425071,
+                "r2": -0.011398097877062252
+              },
+              "Retail": {
+                "rmse": 1.1405649607172468,
+                "mae": 0.9418170971098045,
+                "r2": -0.08744474765689692
+              },
+              "Transport": {
+                "rmse": 0.791502877669433,
+                "mae": 0.7021986655137008,
+                "r2": -3.1468278360053485
+              }
+            },
+            "cv": {
+              "rmse_mean": 1.2843415483241254,
+              "rmse_std": 0.1351021345367238,
+              "mae_mean": 1.0578550073062867,
+              "mae_std": 0.11582919136609841,
+              "r2_mean": -0.0027381464999213455,
+              "r2_std": 0.003836196055775902
+            }
+          }
+        },
+        "linear_regression": {
+          "model": "linear_regression",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "rmse": 0.4932798141928567,
+              "mae": 0.3929134822634321,
+              "r2": 0.8186925336115677
+            },
+            "test": {
+              "rmse": 0.8887117724866547,
+              "mae": 0.7543429762172786,
+              "r2": 0.5102853970563668
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 0.8907492245251225,
+                "mae": 0.8198300401425223,
+                "r2": -0.6100884781823102
+              },
+              "Energy": {
+                "rmse": 0.850984141508756,
+                "mae": 0.6438337255433093,
+                "r2": -0.05709528709257916
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.075517148319411,
+                "mae": 0.9178724052019991,
+                "r2": 0.6012278256749963
+              },
+              "Information Technology": {
+                "rmse": 1.0481027357260364,
+                "mae": 0.9434683748408136,
+                "r2": 0.5532881815872901
+              },
+              "Retail": {
+                "rmse": 0.6218640739134486,
+                "mae": 0.5427091723570441,
+                "r2": 0.676735447862575
+              },
+              "Transport": {
+                "rmse": 0.761099264128521,
+                "mae": 0.658344139217984,
+                "r2": -2.8343664223344853
+              }
+            },
+            "cv": {
+              "rmse_mean": 1.0284002426379169,
+              "rmse_std": 0.05580688952669295,
+              "mae_mean": 0.8522432143482506,
+              "mae_std": 0.07195317389954642,
+              "r2_mean": 0.31480826023131936,
+              "r2_std": 0.25175690208666407
+            }
+          }
+        },
+        "decision_tree_limited": {
+          "model": "decision_tree_limited",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "rmse": 0.8454313393511759,
+              "mae": 0.6785083198788412,
+              "r2": 0.4674189778553798
+            },
+            "test": {
+              "rmse": 1.1422583974176284,
+              "mae": 0.9111869155875132,
+              "r2": 0.19099741890191313
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 1.0116391897747097,
+                "mae": 0.8510561546773652,
+                "r2": -1.0767782485757902
+              },
+              "Energy": {
+                "rmse": 1.056367600907286,
+                "mae": 0.773153008282971,
+                "r2": -0.628925974217406
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.7320387486355142,
+                "mae": 1.4774028985485843,
+                "r2": -0.03420200441703991
+              },
+              "Information Technology": {
+                "rmse": 1.1041154446132515,
+                "mae": 0.9810800810162236,
+                "r2": 0.5042660032455624
+              },
+              "Retail": {
+                "rmse": 0.8828706997686601,
+                "mae": 0.7225431851812281,
+                "r2": 0.34842958471360885
+              },
+              "Transport": {
+                "rmse": 0.8310892286472532,
+                "mae": 0.6618861658187065,
+                "r2": -3.572000993648074
+              }
+            },
+            "cv": {
+              "rmse_mean": 1.0752244809579934,
+              "rmse_std": 0.12856118642979755,
+              "mae_mean": 0.8613497189916174,
+              "mae_std": 0.09076919181114844,
+              "r2_mean": 0.29265920261106293,
+              "r2_std": 0.09075717542452119
+            }
+          }
+        },
+        "decision_tree_unlimited": {
+          "model": "decision_tree_unlimited",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "rmse": 0.0,
+              "mae": 0.0,
+              "r2": 1.0
+            },
+            "test": {
+              "rmse": 1.1929430997519768,
+              "mae": 0.9730824866717377,
+              "r2": 0.11760985882312136
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 1.0151652678301744,
+                "mae": 0.9504703712995054,
+                "r2": -1.091280739721734
+              },
+              "Energy": {
+                "rmse": 1.0137384674400667,
+                "mae": 0.7936585353567861,
+                "r2": -0.5001098268833604
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.0956432252426265,
+                "mae": 0.887662877185679,
+                "r2": 0.5861637947007875
+              },
+              "Information Technology": {
+                "rmse": 1.104235959240122,
+                "mae": 0.935374057572707,
+                "r2": 0.5041577782253726
+              },
+              "Retail": {
+                "rmse": 1.79657890728652,
+                "mae": 1.5907917826993372,
+                "r2": -1.698110562235764
+              },
+              "Transport": {
+                "rmse": 0.9126808496363026,
+                "mae": 0.6805372959164122,
+                "r2": -4.513773030960633
+              }
+            },
+            "cv": {
+              "rmse_mean": 1.2127957477781428,
+              "rmse_std": 0.167497653755283,
+              "mae_mean": 0.944963761484883,
+              "mae_std": 0.12390651867093266,
+              "r2_mean": 0.10019726468609846,
+              "r2_std": 0.1537941613816894
+            }
+          }
+        },
+        "random_forest": {
+          "model": "random_forest",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "rmse": 0.23890597266660954,
+              "mae": 0.16810352719469804,
+              "r2": 0.9574712110387456
+            },
+            "test": {
+              "rmse": 1.0037380554901858,
+              "mae": 0.8165645536513216,
+              "r2": 0.3753137185620057
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 1.0812712430158815,
+                "mae": 0.9342368105411757,
+                "r2": -1.372510493887042
+              },
+              "Energy": {
+                "rmse": 0.9344630323443082,
+                "mae": 0.7419695500248789,
+                "r2": -0.2746632162677636
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.1190717991677661,
+                "mae": 0.9460733783927988,
+                "r2": 0.5682761205925966
+              },
+              "Information Technology": {
+                "rmse": 0.7502857620312563,
+                "mae": 0.569151485208525,
+                "r2": 0.7710855839923642
+              },
+              "Retail": {
+                "rmse": 1.197085946562306,
+                "mae": 0.9741462099733366,
+                "r2": -0.19789241133933655
+              },
+              "Transport": {
+                "rmse": 0.8685082985140153,
+                "mae": 0.7338098877672152,
+                "r2": -3.9929699660695714
+              }
+            },
+            "cv": {
+              "rmse_mean": 1.0568673847428367,
+              "rmse_std": 0.07503810644812792,
+              "mae_mean": 0.8446564233981283,
+              "mae_std": 0.06924491890572636,
+              "r2_mean": 0.30475944014648004,
+              "r2_std": 0.12684927253837772
+            }
+          }
+        },
+        "hist_gradient_boosting": {
+          "model": "hist_gradient_boosting",
+          "target": "Log_Intensity_Vs_Sector",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "rmse": 0.2562789383138877,
+              "mae": 0.1841661132034348,
+              "r2": 0.9510610289699697
+            },
+            "test": {
+              "rmse": 0.9979084049714364,
+              "mae": 0.7887570400800942,
+              "r2": 0.38254892756731207
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "rmse": 0.7717243683038781,
+                "mae": 0.7120105500394391,
+                "r2": -0.20854621961882214
+              },
+              "Energy": {
+                "rmse": 0.9641861118425699,
+                "mae": 0.7269045993634288,
+                "r2": -0.35704092794243336
+              },
+              "Heavy Manufacturing": {
+                "rmse": 1.2513777752512705,
+                "mae": 1.0737936235093268,
+                "r2": 0.46015753637742096
+              },
+              "Information Technology": {
+                "rmse": 0.830724463618171,
+                "mae": 0.6222619606366471,
+                "r2": 0.7193702344985479
+              },
+              "Retail": {
+                "rmse": 1.2252070530100758,
+                "mae": 0.9219068594268616,
+                "r2": -0.25483356046888384
+              },
+              "Transport": {
+                "rmse": 0.8321850490002529,
+                "mae": 0.6756646475048618,
+                "r2": -3.5840656301780047
+              }
+            },
+            "cv": {
+              "rmse_mean": 0.9992152523751017,
+              "rmse_std": 0.10626698360914431,
+              "mae_mean": 0.8113941041673401,
+              "mae_std": 0.10765112080733909,
+              "r2_mean": 0.384856280766918,
+              "r2_std": 0.10064083266822846
+            }
+          }
+        },
+        "tree_best_params": {
+          "max_depth": 3,
+          "min_samples_leaf": 5
+        },
+        "tree_search": {
+          "selection_metric": "rmse",
+          "folds": 5,
+          "fit_row_cap": 25000,
+          "best_params": {
+            "max_depth": 3,
+            "min_samples_leaf": 5
+          },
+          "candidates": [
+            {
+              "params": {
+                "max_depth": 3,
+                "min_samples_leaf": 5
+              },
+              "rmse_mean": 1.1254275076327906,
+              "rmse_std": 0.13655594302771756,
+              "mae_mean": 0.9153997686555769,
+              "mae_std": 0.09968189790334905,
+              "r2_mean": 0.2268081009073651,
+              "r2_std": 0.09416434449130259
+            },
+            {
+              "params": {
+                "max_depth": 3,
+                "min_samples_leaf": 20
+              },
+              "rmse_mean": 1.1254275076327906,
+              "rmse_std": 0.13655594302771756,
+              "mae_mean": 0.9153997686555769,
+              "mae_std": 0.09968189790334905,
+              "r2_mean": 0.2268081009073651,
+              "r2_std": 0.09416434449130259
+            },
+            {
+              "params": {
+                "max_depth": 3,
+                "min_samples_leaf": 50
+              },
+              "rmse_mean": 1.1254275076327906,
+              "rmse_std": 0.13655594302771756,
+              "mae_mean": 0.9153997686555769,
+              "mae_std": 0.09968189790334905,
+              "r2_mean": 0.2268081009073651,
+              "r2_std": 0.09416434449130259
+            },
+            {
+              "params": {
+                "max_depth": 5,
+                "min_samples_leaf": 5
+              },
+              "rmse_mean": 1.1852297017942521,
+              "rmse_std": 0.12440019397253016,
+              "mae_mean": 0.9413300264539236,
+              "mae_std": 0.1157848101583197,
+              "r2_mean": 0.13063325922529254,
+              "r2_std": 0.16039557620538722
+            },
+            {
+              "params": {
+                "max_depth": 5,
+                "min_samples_leaf": 20
+              },
+              "rmse_mean": 1.1846291784924792,
+              "rmse_std": 0.12435191702245928,
+              "mae_mean": 0.9405461125232474,
+              "mae_std": 0.11571807932824166,
+              "r2_mean": 0.13132208320051383,
+              "r2_std": 0.16118257802591196
+            },
+            {
+              "params": {
+                "max_depth": 5,
+                "min_samples_leaf": 50
+              },
+              "rmse_mean": 1.1888577457894733,
+              "rmse_std": 0.12377069483136337,
+              "mae_mean": 0.9496992598432819,
+              "mae_std": 0.11266600764974344,
+              "r2_mean": 0.1260030737453213,
+              "r2_std": 0.1572753319523737
+            },
+            {
+              "params": {
+                "max_depth": 8,
+                "min_samples_leaf": 5
+              },
+              "rmse_mean": 1.2301150586272194,
+              "rmse_std": 0.1471917849631294,
+              "mae_mean": 0.9829225678376732,
+              "mae_std": 0.14669910565457417,
+              "r2_mean": 0.0638525133922541,
+              "r2_std": 0.18930089064682282
+            },
+            {
+              "params": {
+                "max_depth": 8,
+                "min_samples_leaf": 20
+              },
+              "rmse_mean": 1.24856487517355,
+              "rmse_std": 0.13457518210848743,
+              "mae_mean": 0.9964473238920297,
+              "mae_std": 0.13258988019564222,
+              "r2_mean": 0.04077612526441672,
+              "r2_std": 0.15216722692249926
+            },
+            {
+              "params": {
+                "max_depth": 8,
+                "min_samples_leaf": 50
+              },
+              "rmse_mean": 1.2166026014451794,
+              "rmse_std": 0.1413242591869833,
+              "mae_mean": 0.9724404920729122,
+              "mae_std": 0.15840069930978232,
+              "r2_mean": 0.0836004468805521,
+              "r2_std": 0.18426476353191432
+            },
+            {
+              "params": {
+                "max_depth": 12,
+                "min_samples_leaf": 5
+              },
+              "rmse_mean": 1.2269315832130747,
+              "rmse_std": 0.152555863208385,
+              "mae_mean": 0.9721588012092068,
+              "mae_std": 0.14087381791498269,
+              "r2_mean": 0.058173043831313186,
+              "r2_std": 0.23277818514585336
+            },
+            {
+              "params": {
+                "max_depth": 12,
+                "min_samples_leaf": 20
+              },
+              "rmse_mean": 1.1789724105986519,
+              "rmse_std": 0.1712736233766007,
+              "mae_mean": 0.9440105106777519,
+              "mae_std": 0.1524214375136671,
+              "r2_mean": 0.11302326812610552,
+              "r2_std": 0.2740020621448044
+            },
+            {
+              "params": {
+                "max_depth": 12,
+                "min_samples_leaf": 50
+              },
+              "rmse_mean": 1.2437113030239324,
+              "rmse_std": 0.12917335267305072,
+              "mae_mean": 0.9885470989876591,
+              "mae_std": 0.12468208403539936,
+              "r2_mean": 0.033187343290141856,
+              "r2_std": 0.21232364009235066
+            }
+          ]
+        },
+        "top_feature_importance": [
+          [
+            "Industry",
+            0.5500274139043497
+          ],
+          [
+            "RD_Share_of_Revenue",
+            0.27439005116410653
+          ],
+          [
+            "Company_Age_Years",
+            0.023030540758345076
+          ],
+          [
+            "Unionized_Workforce_Share",
+            0.004511440968033376
+          ],
+          [
+            "Sector",
+            0.0
+          ],
+          [
+            "Region",
+            0.0
+          ],
+          [
+            "Reporting_Year",
+            0.0
+          ],
+          [
+            "Publicly_Listed",
+            0.0
+          ],
+          [
+            "Revenue_USD_Millions",
+            0.0
+          ],
+          [
+            "Employees",
+            0.0
+          ]
+        ]
+      }
+    },
+    "sector_linear_contrast": {
+      "Heavy Manufacturing": {
+        "n_train_rows": 34713,
+        "n_test_rows": 9135,
+        "n_features": 21,
+        "within_company_r2_train": 0.8758810324872047,
+        "within_company_train": {
+          "rmse": 0.18563374713793557,
+          "mae": 0.1453066529527913,
+          "r2": 0.8758810324872047
+        },
+        "within_company_test": {
+          "rmse": 0.22683026404197323,
+          "mae": 0.17713074599563405,
+          "r2": 0.7984161027805305
+        },
+        "coefficients": [
+          {
+            "feature": "Process_Throughput_Tonnes",
+            "coefficient": 0.1801714034083657
+          },
+          {
+            "feature": "Fuel_Consumption_GJ",
+            "coefficient": 0.17130957303491604
+          },
+          {
+            "feature": "Revenue_USD_Millions",
+            "coefficient": -0.15280010122816476
+          },
+          {
+            "feature": "Recycled_Input_Share",
+            "coefficient": -0.12985824417281588
+          },
+          {
+            "feature": "Grid_Emission_Factor_t_per_MWh",
+            "coefficient": -0.10370194788470383
+          },
+          {
+            "feature": "Water_Withdrawal_m3",
+            "coefficient": 0.09992236019294466
+          },
+          {
+            "feature": "Reporting_Year",
+            "coefficient": -0.09791459472356462
+          },
+          {
+            "feature": "Thermal_Efficiency_Percent",
+            "coefficient": -0.09246524160131156
+          },
+          {
+            "feature": "Purchased_Electricity_MWh",
+            "coefficient": 0.0680860805570618
+          },
+          {
+            "feature": "Steam_Purchased_GJ",
+            "coefficient": 0.06729569237462124
+          },
+          {
+            "feature": "Employees",
+            "coefficient": 0.05330951189705379
+          },
+          {
+            "feature": "Waste_Generated_Tonnes",
+            "coefficient": 0.04475633963264561
+          },
+          {
+            "feature": "Onsite_Generation_MWh",
+            "coefficient": 0.03711876808347193
+          },
+          {
+            "feature": "Total_Assets_USD_Millions",
+            "coefficient": 0.02733147187909809
+          },
+          {
+            "feature": "Material_Input_Tonnes",
+            "coefficient": -0.026708009308065123
+          },
+          {
+            "feature": "Freight_Tonne_Km",
+            "coefficient": 0.025834217359555545
+          },
+          {
+            "feature": "Energy_Price_USD_per_MWh",
+            "coefficient": -0.015283294883817388
+          },
+          {
+            "feature": "Floor_Area_m2",
+            "coefficient": 0.014613047242879892
+          },
+          {
+            "feature": "Renewable_Electricity_Share",
+            "coefficient": 0.005272660451058765
+          },
+          {
+            "feature": "Air_Freight_Share",
+            "coefficient": -0.005046680430483695
+          },
+          {
+            "feature": "Cold_Chain_Share",
+            "coefficient": -0.0017953185444978582
+          }
+        ]
+      },
+      "Retail": {
+        "n_train_rows": 34713,
+        "n_test_rows": 9135,
+        "n_features": 17,
+        "within_company_r2_train": 0.7334885983941866,
+        "within_company_train": {
+          "rmse": 0.15959500593197593,
+          "mae": 0.12241825420092875,
+          "r2": 0.7334885983941866
+        },
+        "within_company_test": {
+          "rmse": 0.12178489636432883,
+          "mae": 0.09751427383679136,
+          "r2": 0.7333429259283397
+        },
+        "coefficients": [
+          {
+            "feature": "Purchased_Electricity_MWh",
+            "coefficient": 0.21272283956889118
+          },
+          {
+            "feature": "Renewable_Electricity_Share",
+            "coefficient": -0.1420440616026666
+          },
+          {
+            "feature": "Floor_Area_m2",
+            "coefficient": 0.07834377704366759
+          },
+          {
+            "feature": "Reporting_Year",
+            "coefficient": -0.04863091988408573
+          },
+          {
+            "feature": "Cold_Chain_Share",
+            "coefficient": 0.039767214031928004
+          },
+          {
+            "feature": "Revenue_USD_Millions",
+            "coefficient": -0.030584814916176508
+          },
+          {
+            "feature": "Water_Withdrawal_m3",
+            "coefficient": -0.02443603653697674
+          },
+          {
+            "feature": "Total_Assets_USD_Millions",
+            "coefficient": 0.02174764780683982
+          },
+          {
+            "feature": "Waste_Generated_Tonnes",
+            "coefficient": 0.016679411396136056
+          },
+          {
+            "feature": "Energy_Price_USD_per_MWh",
+            "coefficient": -0.015829882252223895
+          },
+          {
+            "feature": "Grid_Emission_Factor_t_per_MWh",
+            "coefficient": 0.01094659850944315
+          },
+          {
+            "feature": "Freight_Tonne_Km",
+            "coefficient": -0.008244214617810377
+          },
+          {
+            "feature": "Air_Freight_Share",
+            "coefficient": 0.007410267128707856
+          },
+          {
+            "feature": "Thermal_Efficiency_Percent",
+            "coefficient": 0.004804566529054335
+          },
+          {
+            "feature": "Fuel_Consumption_GJ",
+            "coefficient": 0.004587540462628884
+          },
+          {
+            "feature": "Road_Freight_Share",
+            "coefficient": 0.004277228203377861
+          },
+          {
+            "feature": "Employees",
+            "coefficient": 0.0008412919905855378
+          }
+        ]
+      }
+    }
+  },
+  "classification": {
+    "task": "classification",
+    "positive_rate_train": 0.24992077895889148,
+    "positive_rate_test": 0.37721218755701513,
+    "feature_sets": {
+      "operational": {
+        "baseline_stratified": {
+          "model": "baseline_stratified",
+          "target": "High_Emitter_Flag",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "accuracy": 0.6235560164779765,
+              "f1": 0.24675037708115172,
+              "precision": 0.24679068337304944,
+              "recall": 0.24671008395289418,
+              "roc_auc": 0.49791417143716077
+            },
+            "test": {
+              "accuracy": 0.5598248494800219,
+              "f1": 0.29645398343636997,
+              "precision": 0.3732833957553059,
+              "recall": 0.24585247883917774,
+              "roc_auc": 0.49792257748901914
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.5933223864258347,
+                "f1": 0.27171142913154284,
+                "precision": 0.29844961240310075,
+                "recall": 0.24937027707808565,
+                "roc_auc": 0.4965385054364626
+              },
+              "Energy": {
+                "accuracy": 0.5667214012041598,
+                "f1": 0.31332408049965305,
+                "precision": 0.3910783889129493,
+                "recall": 0.2613603473227207,
+                "roc_auc": 0.5069125680275575
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.6555008210180624,
+                "f1": 0.21930042173158026,
+                "precision": 0.19972887483054677,
+                "recall": 0.24312431243124313,
+                "roc_auc": 0.500542612686853
+              },
+              "Information Technology": {
+                "accuracy": 0.6519978106185003,
+                "f1": 0.22292837936934734,
+                "precision": 0.20141342756183744,
+                "recall": 0.24958949096880131,
+                "roc_auc": 0.5010946907498631
+              },
+              "Retail": {
+                "accuracy": 0.5694581280788177,
+                "f1": 0.2909680908599243,
+                "precision": 0.34739560912613,
+                "recall": 0.2503101736972705,
+                "roc_auc": 0.4969195937002678
+              },
+              "Transport": {
+                "accuracy": 0.32194854953475643,
+                "f1": 0.36523877843820457,
+                "precision": 0.8151875571820677,
+                "recall": 0.2353407290015848,
+                "roc_auc": 0.48843172086675524
+              }
+            },
+            "cv": {
+              "f1_mean": 0.2509919112462155,
+              "f1_std": 0.018856540930774147
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 15592.0,
+            "false_positives": 8534.0,
+            "true_positives": 5083.0,
+            "true_negatives": 25601.0,
+            "illustrative_cost": 86494.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": null
+        },
+        "logistic_regression": {
+          "model": "logistic_regression",
+          "target": "High_Emitter_Flag",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "accuracy": 0.951257453979777,
+              "f1": 0.909087652684744,
+              "precision": 0.851430009225866,
+              "recall": 0.9751215107678712,
+              "roc_auc": 0.9925360203099616
+            },
+            "test": {
+              "accuracy": 0.7257069877759533,
+              "f1": 0.6796368905557449,
+              "precision": 0.607435340722965,
+              "recall": 0.7713180169286578,
+              "roc_auc": 0.8074448077544015
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.3839080459770115,
+                "f1": 0.3937957776820336,
+                "precision": 0.2810146041506533,
+                "recall": 0.6577905721482548,
+                "roc_auc": 0.6507101947515654
+              },
+              "Energy": {
+                "accuracy": 0.9709906951286261,
+                "f1": 0.9604654632254215,
+                "precision": 0.9910714285714286,
+                "recall": 0.9316931982633864,
+                "roc_auc": 0.9988781822628972
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.8961138478379858,
+                "f1": 0.7393573194177424,
+                "precision": 0.7383433900164564,
+                "recall": 0.7403740374037404,
+                "roc_auc": 0.9466461679651632
+              },
+              "Information Technology": {
+                "accuracy": 0.7994526546250684,
+                "f1": 0.6648371752652763,
+                "precision": 0.4993129980763946,
+                "recall": 0.9945265462506842,
+                "roc_auc": 0.8213538244821864
+              },
+              "Retail": {
+                "accuracy": 0.5896004378762999,
+                "f1": 0.4935836822909631,
+                "precision": 0.4371859296482412,
+                "recall": 0.5666873449131513,
+                "roc_auc": 0.6547040509492963
+              },
+              "Transport": {
+                "accuracy": 0.714176245210728,
+                "f1": 0.8190700575150717,
+                "precision": 0.8616416387228459,
+                "recall": 0.7805071315372425,
+                "roc_auc": 0.6777529024837778
+              }
+            },
+            "cv": {
+              "f1_mean": 0.6683556040594479,
+              "f1_std": 0.09132820839252039
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 4728.0,
+            "false_positives": 10306.0,
+            "true_positives": 15947.0,
+            "true_negatives": 23829.0,
+            "illustrative_cost": 33946.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": 0.11086670862289175,
+            "false_negatives": 3301.0,
+            "false_positives": 13327.0,
+            "true_positives": 17374.0,
+            "true_negatives": 20808.0,
+            "illustrative_cost": 29832.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "standardized_numeric_coefficients": {
+            "Average_Load_Factor": -4.706329709489241,
+            "Generation_MWh": 3.1422795750261687,
+            "Fossil_Generation_Share": 3.1080227282661856,
+            "Vehicle_Km": 3.066945720831429,
+            "Data_Center_IT_Load_MWh": 2.7708521184346533,
+            "Recycled_Input_Share": -2.492250415751043,
+            "Revenue_USD_Millions": -2.477132612206593,
+            "Employees": -2.279622860946668,
+            "Process_Throughput_Tonnes": 2.230693528890886,
+            "Onsite_Generation_MWh": -2.1101253593134275,
+            "Target_Reduction_Percent": -1.8380697015799021,
+            "Inventory_Turnover": 1.807755963385376,
+            "Livestock_Animal_Units": 1.7324301108335127,
+            "Unionized_Workforce_Share": 1.451017923893224,
+            "Supplier_Count": -1.3949829695129978,
+            "Fuel_Consumption_GJ": 1.3788294061466162,
+            "Operating_Sites": 1.3640059605067854,
+            "Waste_Recycled_Share": 1.285817880195403,
+            "Purchased_Electricity_MWh": 1.2632790695250067,
+            "Thermal_Efficiency_Percent": -1.0975729530005254,
+            "Energy_Price_USD_per_MWh": -1.0386099400716267,
+            "Operating_Margin": 1.01576534919771,
+            "Road_Freight_Share": -0.978220405109686,
+            "Debt_to_Assets": -0.9574354057180722,
+            "Voluntary_Turnover_Percent": -0.9148663129573195,
+            "Fertilizer_kg_per_Ha": 0.8332534853205258,
+            "Years_to_Target": 0.8201051630921334,
+            "Total_Assets_USD_Millions": 0.8197863139769053,
+            "Cold_Chain_Share": 0.8062878248905033,
+            "Grid_Emission_Factor_t_per_MWh": 0.8053101490863964,
+            "Power_Usage_Effectiveness": 0.7934500789033249,
+            "Water_Withdrawal_m3": -0.717818864452678,
+            "Material_Input_Tonnes": 0.5860661520044634,
+            "Discloses_Scope3": -0.5785939472238998,
+            "Waste_Generated_Tonnes": 0.5172964316779677,
+            "Board_Climate_Oversight": -0.5161268412308009,
+            "Renewable_Electricity_Share": -0.47967012291459166,
+            "Publicly_Listed": -0.46412780871954157,
+            "Steam_Purchased_GJ": 0.35802225670229637,
+            "Training_Hours_per_Employee": 0.31510556915366056,
+            "Average_Supplier_Distance_Km": -0.31067244920040554,
+            "Agricultural_Land_Ha": 0.3029866415366979,
+            "Female_Management_Percent": 0.28837048276218274,
+            "Recordable_Injury_Rate": -0.27467466296197424,
+            "Internal_Carbon_Price_USD": 0.265024797517583,
+            "Has_Science_Based_Target": 0.26366722061230313,
+            "Local_Sourcing_Share": -0.19907236374987433,
+            "RD_Share_of_Revenue": 0.19728206108036025,
+            "Capex_Share_of_Revenue": -0.1947029476728527,
+            "Reporting_Year": -0.1707423421777366,
+            "Strategy_Spend_Share_of_Revenue": -0.11640663848693454,
+            "Company_Age_Years": 0.06076552934762952,
+            "Freight_Tonne_Km": 0.05270051375434911,
+            "Floor_Area_m2": 0.032325372199351166,
+            "Air_Freight_Share": 0.017884865508336165,
+            "Environmental_Capex_Share": -0.0010165714460188251
+          }
+        },
+        "linear_svc": {
+          "model": "linear_svc",
+          "target": "High_Emitter_Flag",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "accuracy": 0.955170493283016,
+              "f1": 0.9159396803961287,
+              "precision": 0.8618650672630545,
+              "recall": 0.9772539527020537,
+              "roc_auc": 0.993545264439398
+            },
+            "test": {
+              "accuracy": 0.683068783068783,
+              "f1": 0.6387138370666168,
+              "precision": 0.5602787710720281,
+              "recall": 0.7426844014510278,
+              "roc_auc": 0.8202576490069218
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.29600437876299945,
+                "f1": 0.36244671359175173,
+                "precision": 0.2501368363437329,
+                "recall": 0.6577905721482548,
+                "roc_auc": 0.6217670014998309
+              },
+              "Energy": {
+                "accuracy": 0.9631089217296114,
+                "f1": 0.9516707299584111,
+                "precision": 0.9431495167708925,
+                "recall": 0.9603473227206947,
+                "roc_auc": 0.9904973910030371
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.8029556650246306,
+                "f1": 0.0196078431372549,
+                "precision": 1.0,
+                "recall": 0.009900990099009901,
+                "roc_auc": 0.9600548957451437
+              },
+              "Information Technology": {
+                "accuracy": 0.8095238095238095,
+                "f1": 0.6576151121605667,
+                "precision": 0.5133640552995392,
+                "recall": 0.9146141215106732,
+                "roc_auc": 0.8703118011197961
+              },
+              "Retail": {
+                "accuracy": 0.44729064039408867,
+                "f1": 0.41985522233712513,
+                "precision": 0.33345501003832817,
+                "recall": 0.5666873449131513,
+                "roc_auc": 0.6681149310302994
+              },
+              "Transport": {
+                "accuracy": 0.7795292829775589,
+                "f1": 0.8692207792207792,
+                "precision": 0.8550076647930506,
+                "recall": 0.8839144215530903,
+                "roc_auc": 0.6817375122475335
+              }
+            },
+            "cv": {
+              "f1_mean": 0.6264107116333374,
+              "f1_std": 0.0637965878594056
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 5320.0,
+            "false_positives": 12051.0,
+            "true_positives": 15355.0,
+            "true_negatives": 22084.0,
+            "illustrative_cost": 38651.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": -3.8226158161437898,
+            "false_negatives": 1402.0,
+            "false_positives": 19526.0,
+            "true_positives": 19273.0,
+            "true_negatives": 14609.0,
+            "illustrative_cost": 26536.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "rbf_svc": {
+          "model": "rbf_svc",
+          "target": "High_Emitter_Flag",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "accuracy": 0.9668,
+              "f1": 0.9402447804175667,
+              "precision": 0.8951336531871145,
+              "recall": 0.9901440485216073,
+              "roc_auc": 0.9975197925375042
+            },
+            "test": {
+              "accuracy": 0.7772851669403393,
+              "f1": 0.6439966169908717,
+              "precision": 0.8110033788746879,
+              "recall": 0.5340266021765417,
+              "roc_auc": 0.8227316595727646
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.8148877941981391,
+                "f1": 0.6806421152030218,
+                "precision": 0.7162162162162162,
+                "recall": 0.6484346887369558,
+                "roc_auc": 0.8785643064691561
+              },
+              "Energy": {
+                "accuracy": 0.952928297755884,
+                "f1": 0.9375,
+                "precision": 0.9416058394160584,
+                "recall": 0.9334298118668596,
+                "roc_auc": 0.9848696520657957
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.6571428571428571,
+                "f1": 0.08581436077057793,
+                "precision": 0.0914179104477612,
+                "recall": 0.08085808580858085,
+                "roc_auc": 0.5111430303888664
+              },
+              "Information Technology": {
+                "accuracy": 0.9351943076081007,
+                "f1": 0.8216867469879519,
+                "precision": 0.9135967849966511,
+                "recall": 0.7465790914066777,
+                "roc_auc": 0.9564150405835474
+              },
+              "Retail": {
+                "accuracy": 0.7197591680350302,
+                "f1": 0.36031984007996004,
+                "precision": 0.9267352185089974,
+                "recall": 0.2236352357320099,
+                "roc_auc": 0.9274172034055193
+              },
+              "Transport": {
+                "accuracy": 0.5837985769020252,
+                "f1": 0.6654935773359141,
+                "precision": 0.9968371112282551,
+                "recall": 0.4994717379820391,
+                "roc_auc": 0.8712336827703777
+              }
+            },
+            "cv": {
+              "f1_mean": 0.6270342780728542,
+              "f1_std": 0.050679546110188246,
+              "cv_training_rows_per_fold_cap": 5000
+            },
+            "fit_rows_subsampled": 5000
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 9634.0,
+            "false_positives": 2573.0,
+            "true_positives": 11041.0,
+            "true_negatives": 31562.0,
+            "illustrative_cost": 50743.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": -0.5629285744507558,
+            "false_negatives": 6032.0,
+            "false_positives": 7481.0,
+            "true_positives": 14643.0,
+            "true_negatives": 26654.0,
+            "illustrative_cost": 37641.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "decision_tree_classifier": {
+          "model": "decision_tree_classifier",
+          "target": "High_Emitter_Flag",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "accuracy": 0.8357195671170263,
+              "f1": 0.7465519029347714,
+              "precision": 0.6075178724276362,
+              "recall": 0.9681094269302442,
+              "roc_auc": 0.9277634938332684
+            },
+            "test": {
+              "accuracy": 0.6329501915708812,
+              "f1": 0.3150153217568948,
+              "precision": 0.5320299022426682,
+              "recall": 0.2237484885126965,
+              "roc_auc": 0.6470989592678194
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.4957854406130268,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.6435155976304348
+              },
+              "Energy": {
+                "accuracy": 0.6217843459222769,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.6253869927233444
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.7996715927750411,
+                "f1": 0.08132530120481928,
+                "precision": 0.46551724137931033,
+                "recall": 0.04455445544554455,
+                "roc_auc": 0.9418311757375001
+              },
+              "Information Technology": {
+                "accuracy": 1.0,
+                "f1": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "roc_auc": 1.0
+              },
+              "Retail": {
+                "accuracy": 0.5072796934865901,
+                "f1": 0.2781074578989575,
+                "precision": 0.287944204583195,
+                "recall": 0.2689205955334988,
+                "roc_auc": 0.40166927077539333
+              },
+              "Transport": {
+                "accuracy": 0.3731800766283525,
+                "f1": 0.39266016122189223,
+                "precision": 0.9973060344827587,
+                "recall": 0.24445324881141045,
+                "roc_auc": 0.6447855756416795
+              }
+            },
+            "cv": {
+              "f1_mean": 0.3723777376170858,
+              "f1_std": 0.12172588316233152
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 16049.0,
+            "false_positives": 4069.0,
+            "true_positives": 4626.0,
+            "true_negatives": 30066.0,
+            "illustrative_cost": 84314.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": 0.0034526917760781335,
+            "false_negatives": 1582.0,
+            "false_positives": 25260.0,
+            "true_positives": 19093.0,
+            "true_negatives": 8875.0,
+            "illustrative_cost": 33170.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "random_forest_classifier": {
+          "model": "random_forest_classifier",
+          "target": "High_Emitter_Flag",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "accuracy": 0.9672360979076042,
+              "f1": 0.9374427047046313,
+              "precision": 0.896529957391594,
+              "recall": 0.9822680729256719,
+              "roc_auc": 0.9972289712704867
+            },
+            "test": {
+              "accuracy": 0.6469439883232987,
+              "f1": 0.15905436530355047,
+              "precision": 0.7833904109589042,
+              "recall": 0.08851269649334946,
+              "roc_auc": 0.742614219201127
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.6403940886699507,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.6698505049219502
+              },
+              "Energy": {
+                "accuracy": 0.6217843459222769,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.9290683027251788
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.810727969348659,
+                "f1": 0.09334032511798637,
+                "precision": 1.0,
+                "recall": 0.048954895489548955,
+                "roc_auc": 0.9520625596795022
+              },
+              "Information Technology": {
+                "accuracy": 0.9905856595511768,
+                "f1": 0.975896860986547,
+                "precision": 1.0,
+                "recall": 0.952928297755884,
+                "roc_auc": 0.9999999999999999
+              },
+              "Retail": {
+                "accuracy": 0.647071702244116,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.9527181889088476
+              },
+              "Transport": {
+                "accuracy": 0.1711001642036125,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.5694392902564893
+              }
+            },
+            "cv": {
+              "f1_mean": 0.09294892824977112,
+              "f1_std": 0.12543530031764355
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 18845.0,
+            "false_positives": 506.0,
+            "true_positives": 1830.0,
+            "true_negatives": 33629.0,
+            "illustrative_cost": 94731.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": 0.23817754467754473,
+            "false_negatives": 7119.0,
+            "false_positives": 8167.0,
+            "true_positives": 13556.0,
+            "true_negatives": 25968.0,
+            "illustrative_cost": 43762.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "hist_gradient_boosting_classifier": {
+          "model": "hist_gradient_boosting_classifier",
+          "target": "High_Emitter_Flag",
+          "feature_set": "operational",
+          "metrics": {
+            "train": {
+              "accuracy": 0.9744812222126197,
+              "f1": 0.9508548391570888,
+              "precision": 0.9165894181403309,
+              "recall": 0.9877816840527923,
+              "roc_auc": 0.9981034842507928
+            },
+            "test": {
+              "accuracy": 0.6765736179529283,
+              "f1": 0.37269542446654164,
+              "precision": 0.6943565400843882,
+              "recall": 0.2547037484885127,
+              "roc_auc": 0.8857518066557337
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.4957854406130268,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.6833251770731261
+              },
+              "Energy": {
+                "accuracy": 0.7883962780514505,
+                "f1": 0.6405058582852892,
+                "precision": 0.8959417273673257,
+                "recall": 0.4984081041968162,
+                "roc_auc": 0.9781267452762887
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.8010946907498632,
+                "f1": 0.0010995052226498076,
+                "precision": 1.0,
+                "recall": 0.00055005500550055,
+                "roc_auc": 0.8296467544800128
+              },
+              "Information Technology": {
+                "accuracy": 0.9689107827038862,
+                "f1": 0.9277721261444557,
+                "precision": 0.8665083135391924,
+                "recall": 0.9983579638752053,
+                "roc_auc": 0.9989132483045625
+              },
+              "Retail": {
+                "accuracy": 0.647071702244116,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.9458354917630544
+              },
+              "Transport": {
+                "accuracy": 0.35818281335522717,
+                "f1": 0.369637673368455,
+                "precision": 0.9942163100057837,
+                "recall": 0.22702060221870046,
+                "roc_auc": 0.8834644440456286
+              }
+            },
+            "cv": {
+              "f1_mean": 0.5079389699681757,
+              "f1_std": 0.050259626204165755
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 15409.0,
+            "false_positives": 2318.0,
+            "true_positives": 5266.0,
+            "true_negatives": 31817.0,
+            "illustrative_cost": 79363.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": 0.01744013012516976,
+            "false_negatives": 640.0,
+            "false_positives": 10972.0,
+            "true_positives": 20035.0,
+            "true_negatives": 23163.0,
+            "illustrative_cost": 14172.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "tree_best_params": {
+          "max_depth": 5,
+          "min_samples_leaf": 5
+        },
+        "parameter_searches": {
+          "logistic_regression": {
+            "selection_metric": "f1",
+            "folds": 5,
+            "fit_row_cap": null,
+            "best_params": {
+              "C": 0.1
+            },
+            "candidates": [
+              {
+                "params": {
+                  "C": 0.1
+                },
+                "f1_mean": 0.6683556040594479,
+                "f1_std": 0.09132820839252039
+              },
+              {
+                "params": {
+                  "C": 1.0
+                },
+                "f1_mean": 0.6240187891109767,
+                "f1_std": 0.07441177370238575
+              },
+              {
+                "params": {
+                  "C": 10.0
+                },
+                "f1_mean": 0.6153991540044039,
+                "f1_std": 0.061195382800457956
+              }
+            ]
+          },
+          "linear_svc": {
+            "selection_metric": "f1",
+            "folds": 5,
+            "fit_row_cap": null,
+            "best_params": {
+              "C": 0.1
+            },
+            "candidates": [
+              {
+                "params": {
+                  "C": 0.1
+                },
+                "f1_mean": 0.6264107116333374,
+                "f1_std": 0.0637965878594056
+              },
+              {
+                "params": {
+                  "C": 1.0
+                },
+                "f1_mean": 0.5795891183210193,
+                "f1_std": 0.06897882581697341
+              },
+              {
+                "params": {
+                  "C": 10.0
+                },
+                "f1_mean": 0.5849339445212669,
+                "f1_std": 0.08081195245640486
+              }
+            ]
+          },
+          "rbf_svc": {
+            "selection_metric": "f1",
+            "folds": 5,
+            "fit_row_cap": 5000,
+            "best_params": {
+              "C": 10.0
+            },
+            "candidates": [
+              {
+                "params": {
+                  "C": 0.1
+                },
+                "f1_mean": 0.4768704390090111,
+                "f1_std": 0.07316041974061498
+              },
+              {
+                "params": {
+                  "C": 1.0
+                },
+                "f1_mean": 0.553191872283634,
+                "f1_std": 0.02917421834167844
+              },
+              {
+                "params": {
+                  "C": 10.0
+                },
+                "f1_mean": 0.6270342780728542,
+                "f1_std": 0.050679546110188246
+              }
+            ]
+          },
+          "decision_tree_classifier": {
+            "selection_metric": "f1",
+            "folds": 5,
+            "fit_row_cap": 25000,
+            "best_params": {
+              "max_depth": 5,
+              "min_samples_leaf": 5
+            },
+            "candidates": [
+              {
+                "params": {
+                  "max_depth": 3,
+                  "min_samples_leaf": 5
+                },
+                "f1_mean": 0.4111600286070759,
+                "f1_std": 0.04534527605193731
+              },
+              {
+                "params": {
+                  "max_depth": 3,
+                  "min_samples_leaf": 20
+                },
+                "f1_mean": 0.4111600286070759,
+                "f1_std": 0.04534527605193731
+              },
+              {
+                "params": {
+                  "max_depth": 3,
+                  "min_samples_leaf": 50
+                },
+                "f1_mean": 0.4111600286070759,
+                "f1_std": 0.04534527605193731
+              },
+              {
+                "params": {
+                  "max_depth": 5,
+                  "min_samples_leaf": 5
+                },
+                "f1_mean": 0.48085105302639575,
+                "f1_std": 0.11707276975360523
+              },
+              {
+                "params": {
+                  "max_depth": 5,
+                  "min_samples_leaf": 20
+                },
+                "f1_mean": 0.4603812803200487,
+                "f1_std": 0.11784980049869603
+              },
+              {
+                "params": {
+                  "max_depth": 5,
+                  "min_samples_leaf": 50
+                },
+                "f1_mean": 0.45974739206789045,
+                "f1_std": 0.10965751997991674
+              },
+              {
+                "params": {
+                  "max_depth": 8,
+                  "min_samples_leaf": 5
+                },
+                "f1_mean": 0.4393504553876658,
+                "f1_std": 0.13324935709872868
+              },
+              {
+                "params": {
+                  "max_depth": 8,
+                  "min_samples_leaf": 20
+                },
+                "f1_mean": 0.43043434511791706,
+                "f1_std": 0.13596110597019337
+              },
+              {
+                "params": {
+                  "max_depth": 8,
+                  "min_samples_leaf": 50
+                },
+                "f1_mean": 0.45704540603450133,
+                "f1_std": 0.12817663139148142
+              },
+              {
+                "params": {
+                  "max_depth": 12,
+                  "min_samples_leaf": 5
+                },
+                "f1_mean": 0.4237878604207402,
+                "f1_std": 0.14740282537337474
+              },
+              {
+                "params": {
+                  "max_depth": 12,
+                  "min_samples_leaf": 20
+                },
+                "f1_mean": 0.45925713353146025,
+                "f1_std": 0.11518331610314046
+              },
+              {
+                "params": {
+                  "max_depth": 12,
+                  "min_samples_leaf": 50
+                },
+                "f1_mean": 0.3715014787223905,
+                "f1_std": 0.17624339912100703
+              }
+            ]
+          }
+        },
+        "top_feature_importance": [
+          [
+            "Recordable_Injury_Rate",
+            0.07230421704388143
+          ],
+          [
+            "Training_Hours_per_Employee",
+            0.016912255095253202
+          ],
+          [
+            "Operating_Margin",
+            0.0050578230891943025
+          ],
+          [
+            "Process_Throughput_Tonnes",
+            0.003919418221617487
+          ],
+          [
+            "Fuel_Consumption_GJ",
+            0.0012720599186038738
+          ],
+          [
+            "Recycled_Input_Share",
+            0.0001242050172793441
+          ],
+          [
+            "Generation_MWh",
+            3.442452098767479e-05
+          ],
+          [
+            "Sector",
+            0.0
+          ],
+          [
+            "Industry",
+            0.0
+          ],
+          [
+            "Reporting_Year",
+            0.0
+          ]
+        ]
+      },
+      "disclosure": {
+        "baseline_stratified": {
+          "model": "baseline_stratified",
+          "target": "High_Emitter_Flag",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "accuracy": 0.6235560164779765,
+              "f1": 0.24675037708115172,
+              "precision": 0.24679068337304944,
+              "recall": 0.24671008395289418,
+              "roc_auc": 0.49791417143716077
+            },
+            "test": {
+              "accuracy": 0.5598248494800219,
+              "f1": 0.29645398343636997,
+              "precision": 0.3732833957553059,
+              "recall": 0.24585247883917774,
+              "roc_auc": 0.49792257748901914
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.5933223864258347,
+                "f1": 0.27171142913154284,
+                "precision": 0.29844961240310075,
+                "recall": 0.24937027707808565,
+                "roc_auc": 0.4965385054364626
+              },
+              "Energy": {
+                "accuracy": 0.5667214012041598,
+                "f1": 0.31332408049965305,
+                "precision": 0.3910783889129493,
+                "recall": 0.2613603473227207,
+                "roc_auc": 0.5069125680275575
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.6555008210180624,
+                "f1": 0.21930042173158026,
+                "precision": 0.19972887483054677,
+                "recall": 0.24312431243124313,
+                "roc_auc": 0.500542612686853
+              },
+              "Information Technology": {
+                "accuracy": 0.6519978106185003,
+                "f1": 0.22292837936934734,
+                "precision": 0.20141342756183744,
+                "recall": 0.24958949096880131,
+                "roc_auc": 0.5010946907498631
+              },
+              "Retail": {
+                "accuracy": 0.5694581280788177,
+                "f1": 0.2909680908599243,
+                "precision": 0.34739560912613,
+                "recall": 0.2503101736972705,
+                "roc_auc": 0.4969195937002678
+              },
+              "Transport": {
+                "accuracy": 0.32194854953475643,
+                "f1": 0.36523877843820457,
+                "precision": 0.8151875571820677,
+                "recall": 0.2353407290015848,
+                "roc_auc": 0.48843172086675524
+              }
+            },
+            "cv": {
+              "f1_mean": 0.2509919112462155,
+              "f1_std": 0.018856540930774147
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 15592.0,
+            "false_positives": 8534.0,
+            "true_positives": 5083.0,
+            "true_negatives": 25601.0,
+            "illustrative_cost": 86494.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": null
+        },
+        "logistic_regression": {
+          "model": "logistic_regression",
+          "target": "High_Emitter_Flag",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "accuracy": 0.9120262341677949,
+              "f1": 0.8438003495162184,
+              "precision": 0.7584595108195917,
+              "recall": 0.9507809348164371,
+              "roc_auc": 0.9753260047552321
+            },
+            "test": {
+              "accuracy": 0.5967524174420726,
+              "f1": 0.38072289156626504,
+              "precision": 0.45248085248085246,
+              "recall": 0.3286094316807739,
+              "roc_auc": 0.7515210396730105
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.6957854406130268,
+                "f1": 0.5680087051142546,
+                "precision": 0.5,
+                "recall": 0.6574307304785895,
+                "roc_auc": 0.6879146869524673
+              },
+              "Energy": {
+                "accuracy": 0.6573617952928298,
+                "f1": 0.20112302194997447,
+                "precision": 0.8509719222462203,
+                "recall": 0.11403762662807525,
+                "roc_auc": 0.8468298648621104
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.6163108921729611,
+                "f1": 0.038408779149519894,
+                "precision": 0.038314176245210725,
+                "recall": 0.03850385038503851,
+                "roc_auc": 0.7278204996938125
+              },
+              "Information Technology": {
+                "accuracy": 0.8,
+                "f1": 0.6666666666666666,
+                "precision": 0.5,
+                "recall": 1.0,
+                "roc_auc": 1.0
+              },
+              "Retail": {
+                "accuracy": 0.46808976464148877,
+                "f1": 0.07324051115773413,
+                "precision": 0.0950965824665676,
+                "recall": 0.05955334987593052,
+                "roc_auc": 0.6754157408507419
+              },
+              "Transport": {
+                "accuracy": 0.3429666119321292,
+                "f1": 0.4528714676390155,
+                "precision": 0.7310182460270748,
+                "recall": 0.32805071315372425,
+                "roc_auc": 0.3530588331121257
+              }
+            },
+            "cv": {
+              "f1_mean": 0.6200301064297681,
+              "f1_std": 0.008621016356699705
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 13881.0,
+            "false_positives": 8221.0,
+            "true_positives": 6794.0,
+            "true_negatives": 25914.0,
+            "illustrative_cost": 77626.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": 0.5167955768072865,
+            "false_negatives": 14082.0,
+            "false_positives": 8205.0,
+            "true_positives": 6593.0,
+            "true_negatives": 25930.0,
+            "illustrative_cost": 78615.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "standardized_numeric_coefficients": {
+            "Power_Usage_Effectiveness": 6.532305541895575,
+            "Average_Load_Factor": -4.224241772841059,
+            "Fossil_Generation_Share": 3.7865562944579914,
+            "Inventory_Turnover": 3.4056034479375126,
+            "Voluntary_Turnover_Percent": -2.939728018832173,
+            "Revenue_USD_Millions": -2.793657528400247,
+            "Unionized_Workforce_Share": 2.5487102769124608,
+            "Supplier_Count": -2.3618800573254712,
+            "Training_Hours_per_Employee": 2.352312687848929,
+            "Energy_Price_USD_per_MWh": 2.0845673135914593,
+            "Recordable_Injury_Rate": -2.0564763455204296,
+            "Capex_Share_of_Revenue": 1.8864978698483306,
+            "Average_Supplier_Distance_Km": 1.8304046896539978,
+            "Target_Reduction_Percent": -1.762944331774947,
+            "Strategy_Spend_Share_of_Revenue": 1.7608235854178416,
+            "Debt_to_Assets": -1.5514271362741536,
+            "Female_Management_Percent": -1.4552797801758472,
+            "Years_to_Target": 1.3753529323758469,
+            "Company_Age_Years": -1.3015279796649497,
+            "Total_Assets_USD_Millions": 1.2513170913960459,
+            "Operating_Sites": 1.1351497883358483,
+            "Grid_Emission_Factor_t_per_MWh": 1.1348032196926563,
+            "Thermal_Efficiency_Percent": -0.7902088627933319,
+            "Board_Climate_Oversight": 0.7448901484116359,
+            "Cold_Chain_Share": 0.6457605280778973,
+            "Recycled_Input_Share": -0.625691167350009,
+            "Local_Sourcing_Share": 0.6077713477038628,
+            "Road_Freight_Share": -0.5194187346674681,
+            "Waste_Recycled_Share": -0.516565800429851,
+            "Publicly_Listed": 0.5051450782357831,
+            "Environmental_Capex_Share": -0.4336616591753771,
+            "Renewable_Electricity_Share": -0.38923387566440426,
+            "Operating_Margin": 0.36253966778701113,
+            "Has_Science_Based_Target": 0.2655649997361468,
+            "Air_Freight_Share": -0.18075778478109666,
+            "RD_Share_of_Revenue": 0.1335092004891553,
+            "Employees": -0.12198249338429913,
+            "Internal_Carbon_Price_USD": -0.11617648317691281,
+            "Floor_Area_m2": 0.07083035540856951,
+            "Discloses_Scope3": 0.03644788975065993,
+            "Reporting_Year": 0.035750366800560575
+          }
+        },
+        "linear_svc": {
+          "model": "linear_svc",
+          "target": "High_Emitter_Flag",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "accuracy": 0.9085837198359884,
+              "f1": 0.8372510470980425,
+              "precision": 0.7541925250627531,
+              "recall": 0.940867961500778,
+              "roc_auc": 0.9738742537537682
+            },
+            "test": {
+              "accuracy": 0.5620689655172414,
+              "f1": 0.3394699909188475,
+              "precision": 0.39376915219611847,
+              "recall": 0.29833131801692864,
+              "roc_auc": 0.728423167914439
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.6957854406130268,
+                "f1": 0.5680087051142546,
+                "precision": 0.5,
+                "recall": 0.6574307304785895,
+                "roc_auc": 0.6889763217840539
+              },
+              "Energy": {
+                "accuracy": 0.518007662835249,
+                "f1": 0.1637226970560304,
+                "precision": 0.23812154696132598,
+                "recall": 0.12474674384949348,
+                "roc_auc": 0.7012050304722691
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.6166392993979201,
+                "f1": 0.0400219298245614,
+                "precision": 0.03989071038251366,
+                "recall": 0.040154015401540157,
+                "roc_auc": 0.7278595906604465
+              },
+              "Information Technology": {
+                "accuracy": 0.8,
+                "f1": 0.6666666666666666,
+                "precision": 0.5,
+                "recall": 1.0,
+                "roc_auc": 1.0
+              },
+              "Retail": {
+                "accuracy": 0.447400109469075,
+                "f1": 0.001187178472497032,
+                "precision": 0.001639344262295082,
+                "recall": 0.0009305210918114144,
+                "roc_auc": 0.6646129750102114
+              },
+              "Transport": {
+                "accuracy": 0.29458128078817736,
+                "f1": 0.3838209982788296,
+                "precision": 0.6954261954261954,
+                "recall": 0.2650554675118859,
+                "roc_auc": 0.3517484864431338
+              }
+            },
+            "cv": {
+              "f1_mean": 0.5388764760497153,
+              "f1_std": 0.057299322594985505
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 14507.0,
+            "false_positives": 9496.0,
+            "true_positives": 6168.0,
+            "true_negatives": 24639.0,
+            "illustrative_cost": 82031.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": -0.9886132103387514,
+            "false_negatives": 3541.0,
+            "false_positives": 10890.0,
+            "true_positives": 17134.0,
+            "true_negatives": 23245.0,
+            "illustrative_cost": 28595.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "rbf_svc": {
+          "model": "rbf_svc",
+          "target": "High_Emitter_Flag",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "accuracy": 0.9156,
+              "f1": 0.8578167115902965,
+              "precision": 0.7719830200121286,
+              "recall": 0.9651250947687642,
+              "roc_auc": 0.9767424425450528
+            },
+            "test": {
+              "accuracy": 0.5330414158000365,
+              "f1": 0.20918304288715858,
+              "precision": 0.2895885020104372,
+              "recall": 0.16372430471584037,
+              "roc_auc": 0.5082424522164555
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.2995073891625616,
+                "f1": 0.010208816705336427,
+                "precision": 0.008952794357026587,
+                "recall": 0.01187477509895646,
+                "roc_auc": 0.29258779378105726
+              },
+              "Energy": {
+                "accuracy": 0.7101258894362342,
+                "f1": 0.44276094276094274,
+                "precision": 0.8111025443330764,
+                "recall": 0.3044862518089725,
+                "roc_auc": 0.6348267972524001
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.6395183360700603,
+                "f1": 0.19506233194817893,
+                "precision": 0.17553893532776066,
+                "recall": 0.21947194719471946,
+                "roc_auc": 0.7339197429378035
+              },
+              "Information Technology": {
+                "accuracy": 0.6287903667214012,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.25123564641428864
+              },
+              "Retail": {
+                "accuracy": 0.7039956212370005,
+                "f1": 0.3199195171026157,
+                "precision": 0.8457446808510638,
+                "recall": 0.19727047146401985,
+                "roc_auc": 0.6203751532764963
+              },
+              "Transport": {
+                "accuracy": 0.21631089217296115,
+                "f1": 0.2611208587057488,
+                "precision": 0.5975436939064714,
+                "recall": 0.16706286318013736,
+                "roc_auc": 0.32295161586327237
+              }
+            },
+            "cv": {
+              "f1_mean": 0.2668729148144815,
+              "f1_std": 0.15989332475013912,
+              "cv_training_rows_per_fold_cap": 5000
+            },
+            "fit_rows_subsampled": 5000
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 17290.0,
+            "false_positives": 8304.0,
+            "true_positives": 3385.0,
+            "true_negatives": 25831.0,
+            "illustrative_cost": 94754.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": -0.8416411099631746,
+            "false_negatives": 5703.0,
+            "false_positives": 22586.0,
+            "true_positives": 14972.0,
+            "true_negatives": 11549.0,
+            "illustrative_cost": 51101.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "decision_tree_classifier": {
+          "model": "decision_tree_classifier",
+          "target": "High_Emitter_Flag",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "accuracy": 0.830587003908238,
+              "f1": 0.7379327248015092,
+              "precision": 0.6015159587349251,
+              "recall": 0.9543734270839337,
+              "roc_auc": 0.9256807737385062
+            },
+            "test": {
+              "accuracy": 0.6792373654442619,
+              "f1": 0.4643042140223651,
+              "precision": 0.6273880105401844,
+              "recall": 0.36851269649334945,
+              "roc_auc": 0.6286966152071696
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.4957854406130268,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.6435155976304348
+              },
+              "Energy": {
+                "accuracy": 0.6217843459222769,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.5662395028637819
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.8009852216748768,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.9305753453574139
+              },
+              "Information Technology": {
+                "accuracy": 1.0,
+                "f1": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "roc_auc": 1.0
+              },
+              "Retail": {
+                "accuracy": 0.5072796934865901,
+                "f1": 0.2781074578989575,
+                "precision": 0.287944204583195,
+                "recall": 0.2689205955334988,
+                "roc_auc": 0.361691496654469
+              },
+              "Transport": {
+                "accuracy": 0.6495894909688014,
+                "f1": 0.754731438203969,
+                "precision": 0.8988866581492974,
+                "recall": 0.6504226096143687,
+                "roc_auc": 0.6342840444253823
+              }
+            },
+            "cv": {
+              "f1_mean": 0.37455970919485404,
+              "f1_std": 0.13990943905587552
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 13056.0,
+            "false_positives": 4525.0,
+            "true_positives": 7619.0,
+            "true_negatives": 29610.0,
+            "illustrative_cost": 69805.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": 0.0007465064177521488,
+            "false_negatives": 2313.0,
+            "false_positives": 24841.0,
+            "true_positives": 18362.0,
+            "true_negatives": 9294.0,
+            "illustrative_cost": 36406.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "random_forest_classifier": {
+          "model": "random_forest_classifier",
+          "target": "High_Emitter_Flag",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "accuracy": 0.9296469142204169,
+              "f1": 0.8730627625936674,
+              "precision": 0.7950364456785838,
+              "recall": 0.9680710045530517,
+              "roc_auc": 0.9869479425086015
+            },
+            "test": {
+              "accuracy": 0.6620142309797482,
+              "f1": 0.23787386349611223,
+              "precision": 0.7959801762114538,
+              "recall": 0.13983071342200726,
+              "roc_auc": 0.7251602590114046
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.6221127531472359,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.5916420091710937
+              },
+              "Energy": {
+                "accuracy": 0.6217843459222769,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.9401019394223518
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.910016420361248,
+                "f1": 0.7213559322033898,
+                "precision": 0.9399293286219081,
+                "recall": 0.5852585258525853,
+                "roc_auc": 0.9518132795922751
+              },
+              "Information Technology": {
+                "accuracy": 1.0,
+                "f1": 1.0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "roc_auc": 1.0
+              },
+              "Retail": {
+                "accuracy": 0.647071702244116,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.7711109906541742
+              },
+              "Transport": {
+                "accuracy": 0.1711001642036125,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.4355354728114051
+              }
+            },
+            "cv": {
+              "f1_mean": 0.11538703128510483,
+              "f1_std": 0.17950150021556774
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 17784.0,
+            "false_positives": 741.0,
+            "true_positives": 2891.0,
+            "true_negatives": 33394.0,
+            "illustrative_cost": 89661.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": 0.22963520581128463,
+            "false_negatives": 4907.0,
+            "false_positives": 15791.0,
+            "true_positives": 15768.0,
+            "true_negatives": 18344.0,
+            "illustrative_cost": 40326.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "hist_gradient_boosting_classifier": {
+          "model": "hist_gradient_boosting_classifier",
+          "target": "High_Emitter_Flag",
+          "feature_set": "disclosure",
+          "metrics": {
+            "train": {
+              "accuracy": 0.9281777240034953,
+              "f1": 0.8705980052075674,
+              "precision": 0.7918581229936426,
+              "recall": 0.966726221351315,
+              "roc_auc": 0.9851402983511424
+            },
+            "test": {
+              "accuracy": 0.6509213647144682,
+              "f1": 0.2716509954699456,
+              "precision": 0.6378262424025742,
+              "recall": 0.17257557436517534,
+              "roc_auc": 0.8330529030740557
+            },
+            "test_by_sector": {
+              "Agriculture": {
+                "accuracy": 0.5557744937055282,
+                "f1": 0.21265036864571207,
+                "precision": 0.23073684210526316,
+                "recall": 0.1971932349766103,
+                "roc_auc": 0.686889511849525
+              },
+              "Energy": {
+                "accuracy": 0.6217843459222769,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.9886971830985916
+              },
+              "Heavy Manufacturing": {
+                "accuracy": 0.819047619047619,
+                "f1": 0.1672544080604534,
+                "precision": 0.9940119760479041,
+                "recall": 0.09130913091309131,
+                "roc_auc": 0.9448168610765683
+              },
+              "Information Technology": {
+                "accuracy": 0.978544061302682,
+                "f1": 0.9490909090909091,
+                "precision": 0.903114186851211,
+                "recall": 1.0,
+                "roc_auc": 1.0
+              },
+              "Retail": {
+                "accuracy": 0.647071702244116,
+                "f1": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "roc_auc": 0.6546060557911754
+              },
+              "Transport": {
+                "accuracy": 0.28330596606458675,
+                "f1": 0.23880944076270202,
+                "precision": 0.9980563654033042,
+                "recall": 0.13563127311146328,
+                "roc_auc": 0.5415812423384263
+              }
+            },
+            "cv": {
+              "f1_mean": 0.5040054631309412,
+              "f1_std": 0.08133601213622953
+            }
+          },
+          "illustrative_cost_test": {
+            "false_negatives": 17107.0,
+            "false_positives": 2026.0,
+            "true_positives": 3568.0,
+            "true_negatives": 32109.0,
+            "illustrative_cost": 87561.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "cost_tuned_threshold_test": {
+            "threshold": 0.004387541267703796,
+            "false_negatives": 1051.0,
+            "false_positives": 15415.0,
+            "true_positives": 19624.0,
+            "true_negatives": 18720.0,
+            "illustrative_cost": 20670.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        },
+        "tree_best_params": {
+          "max_depth": 5,
+          "min_samples_leaf": 5
+        },
+        "parameter_searches": {
+          "logistic_regression": {
+            "selection_metric": "f1",
+            "folds": 5,
+            "fit_row_cap": null,
+            "best_params": {
+              "C": 10.0
+            },
+            "candidates": [
+              {
+                "params": {
+                  "C": 0.1
+                },
+                "f1_mean": 0.5991384068519935,
+                "f1_std": 0.04745983082919781
+              },
+              {
+                "params": {
+                  "C": 1.0
+                },
+                "f1_mean": 0.613158284068458,
+                "f1_std": 0.028834885986759543
+              },
+              {
+                "params": {
+                  "C": 10.0
+                },
+                "f1_mean": 0.6200301064297681,
+                "f1_std": 0.008621016356699705
+              }
+            ]
+          },
+          "linear_svc": {
+            "selection_metric": "f1",
+            "folds": 5,
+            "fit_row_cap": null,
+            "best_params": {
+              "C": 1.0
+            },
+            "candidates": [
+              {
+                "params": {
+                  "C": 0.1
+                },
+                "f1_mean": 0.5257987160247721,
+                "f1_std": 0.061795546420371106
+              },
+              {
+                "params": {
+                  "C": 1.0
+                },
+                "f1_mean": 0.5388764760497153,
+                "f1_std": 0.057299322594985505
+              },
+              {
+                "params": {
+                  "C": 10.0
+                },
+                "f1_mean": 0.5387333861466882,
+                "f1_std": 0.04421637295390877
+              }
+            ]
+          },
+          "rbf_svc": {
+            "selection_metric": "f1",
+            "folds": 5,
+            "fit_row_cap": 5000,
+            "best_params": {
+              "C": 10.0
+            },
+            "candidates": [
+              {
+                "params": {
+                  "C": 0.1
+                },
+                "f1_mean": 0.24606697212524997,
+                "f1_std": 0.12995596935548145
+              },
+              {
+                "params": {
+                  "C": 1.0
+                },
+                "f1_mean": 0.23461280412770252,
+                "f1_std": 0.16506210931830137
+              },
+              {
+                "params": {
+                  "C": 10.0
+                },
+                "f1_mean": 0.2668729148144815,
+                "f1_std": 0.15989332475013912
+              }
+            ]
+          },
+          "decision_tree_classifier": {
+            "selection_metric": "f1",
+            "folds": 5,
+            "fit_row_cap": 25000,
+            "best_params": {
+              "max_depth": 5,
+              "min_samples_leaf": 5
+            },
+            "candidates": [
+              {
+                "params": {
+                  "max_depth": 3,
+                  "min_samples_leaf": 5
+                },
+                "f1_mean": 0.4233075350642144,
+                "f1_std": 0.048025252558523454
+              },
+              {
+                "params": {
+                  "max_depth": 3,
+                  "min_samples_leaf": 20
+                },
+                "f1_mean": 0.4233075350642144,
+                "f1_std": 0.048025252558523454
+              },
+              {
+                "params": {
+                  "max_depth": 3,
+                  "min_samples_leaf": 50
+                },
+                "f1_mean": 0.4233075350642144,
+                "f1_std": 0.048025252558523454
+              },
+              {
+                "params": {
+                  "max_depth": 5,
+                  "min_samples_leaf": 5
+                },
+                "f1_mean": 0.4986202668808727,
+                "f1_std": 0.10478829179133892
+              },
+              {
+                "params": {
+                  "max_depth": 5,
+                  "min_samples_leaf": 20
+                },
+                "f1_mean": 0.47942733542983784,
+                "f1_std": 0.10248611538242049
+              },
+              {
+                "params": {
+                  "max_depth": 5,
+                  "min_samples_leaf": 50
+                },
+                "f1_mean": 0.43258524030455414,
+                "f1_std": 0.06348639077572457
+              },
+              {
+                "params": {
+                  "max_depth": 8,
+                  "min_samples_leaf": 5
+                },
+                "f1_mean": 0.396198954741639,
+                "f1_std": 0.16575040339932345
+              },
+              {
+                "params": {
+                  "max_depth": 8,
+                  "min_samples_leaf": 20
+                },
+                "f1_mean": 0.46941122941764385,
+                "f1_std": 0.12086966529909725
+              },
+              {
+                "params": {
+                  "max_depth": 8,
+                  "min_samples_leaf": 50
+                },
+                "f1_mean": 0.44178137017240526,
+                "f1_std": 0.13288945107776917
+              },
+              {
+                "params": {
+                  "max_depth": 12,
+                  "min_samples_leaf": 5
+                },
+                "f1_mean": 0.41041322095399446,
+                "f1_std": 0.11640800650504106
+              },
+              {
+                "params": {
+                  "max_depth": 12,
+                  "min_samples_leaf": 20
+                },
+                "f1_mean": 0.40303002956952544,
+                "f1_std": 0.1813929315712402
+              },
+              {
+                "params": {
+                  "max_depth": 12,
+                  "min_samples_leaf": 50
+                },
+                "f1_mean": 0.4278373847940527,
+                "f1_std": 0.1414990241901071
+              }
+            ]
+          }
+        },
+        "top_feature_importance": [
+          [
+            "Recordable_Injury_Rate",
+            0.06472070266247976
+          ],
+          [
+            "Inventory_Turnover",
+            0.0474034497903434
+          ],
+          [
+            "Debt_to_Assets",
+            0.03619432680550413
+          ],
+          [
+            "RD_Share_of_Revenue",
+            0.027618220552402917
+          ],
+          [
+            "Training_Hours_per_Employee",
+            0.023146528015703993
+          ],
+          [
+            "Operating_Margin",
+            0.004067435762229421
+          ],
+          [
+            "Sector",
+            0.0
+          ],
+          [
+            "Industry",
+            0.0
+          ],
+          [
+            "Reporting_Year",
+            0.0
+          ],
+          [
+            "Company_Age_Years",
+            0.0
+          ]
+        ]
+      }
+    }
+  },
+  "temporal_check": {
+    "feature_set": "disclosure",
+    "split": "train years < 2023, test years >= 2023",
+    "lag_features": [
+      "Intensity_Lag_1y"
+    ],
+    "n_train_rows": 105120,
+    "n_test_rows": 105264,
+    "test_metrics": {
+      "last_year_persistence": {
+        "rmse": 0.42979992017457463,
+        "mae": 0.31897449202774303,
+        "r2": 0.8669197020578043
+      },
+      "baseline_mean": {
+        "rmse": 1.1781758794937816,
+        "mae": 0.943243677957395,
+        "r2": -3.1271119280695814e-06
+      },
+      "linear_regression_no_lags": {
+        "rmse": 0.5601263732022543,
+        "mae": 0.44181568999858917,
+        "r2": 0.7739767336531309
+      },
+      "linear_regression_with_lags": {
+        "rmse": 0.5666165316148867,
+        "mae": 0.4429164688269853,
+        "r2": 0.7687085460416373
+      },
+      "hist_gradient_boosting_no_lags": {
+        "rmse": 0.374576816050358,
+        "mae": 0.2869959094798107,
+        "r2": 0.8989205451319334
+      },
+      "hist_gradient_boosting_with_lags": {
+        "rmse": 0.3695991916571793,
+        "mae": 0.2819464315346725,
+        "r2": 0.9015891169163684
+      }
+    }
+  },
+  "kmeans": {
+    "n_companies": 144,
+    "n_features": 55,
+    "chosen_k": 6,
+    "selection": "highest mean silhouette",
+    "inertia_by_k": {
+      "2": 7360.626155484436,
+      "3": 6900.2735483066135,
+      "4": 6436.735675718046,
+      "5": 6013.388657659061,
+      "6": 5649.841063294376,
+      "7": 5488.257022982327,
+      "8": 5389.384661154335
+    },
+    "silhouette_by_k": {
+      "2": 0.07216483407629237,
+      "3": 0.07855425282133212,
+      "4": 0.09996336971754716,
+      "5": 0.12162174483913216,
+      "6": 0.13614065591081528,
+      "7": 0.12071751144803239,
+      "8": 0.09281973732401348
+    },
+    "cluster_summary": [
+      {
+        "cluster": 0,
+        "n_companies": 24,
+        "mean_emissions_tCO2e": 3459.7577472176613,
+        "example_companies": [
+          "C049",
+          "C050",
+          "C051"
+        ],
+        "majority_sector": "Energy",
+        "majority_industry": "Fuel Supply"
+      },
+      {
+        "cluster": 1,
+        "n_companies": 24,
+        "mean_emissions_tCO2e": 265.865995210728,
+        "example_companies": [
+          "C121",
+          "C122",
+          "C123"
+        ],
+        "majority_sector": "Information Technology",
+        "majority_industry": "Data Centers"
+      },
+      {
+        "cluster": 2,
+        "n_companies": 24,
+        "mean_emissions_tCO2e": 333.6963131727787,
+        "example_companies": [
+          "C073",
+          "C074",
+          "C075"
+        ],
+        "majority_sector": "Transport",
+        "majority_industry": "Aviation"
+      },
+      {
+        "cluster": 3,
+        "n_companies": 24,
+        "mean_emissions_tCO2e": 100.9764511950374,
+        "example_companies": [
+          "C097",
+          "C098",
+          "C099"
+        ],
+        "majority_sector": "Agriculture",
+        "majority_industry": "Crops"
+      },
+      {
+        "cluster": 4,
+        "n_companies": 24,
+        "mean_emissions_tCO2e": 5519.797890895822,
+        "example_companies": [
+          "C001",
+          "C002",
+          "C003"
+        ],
+        "majority_sector": "Heavy Manufacturing",
+        "majority_industry": "Cement"
+      },
+      {
+        "cluster": 5,
+        "n_companies": 24,
+        "mean_emissions_tCO2e": 104.24096259806605,
+        "example_companies": [
+          "C025",
+          "C026",
+          "C027"
+        ],
+        "majority_sector": "Retail",
+        "majority_industry": "Apparel"
+      }
+    ],
+    "sector_purity": 1.0,
+    "within_heavy_manufacturing": {
+      "n_companies": 24,
+      "n_features": 55,
+      "chosen_k": 2,
+      "selection": "highest mean silhouette",
+      "inertia_by_k": {
+        "2": 1006.6738592236586,
+        "3": 931.177479381696,
+        "4": 848.8455197288015,
+        "5": 791.4628652221172,
+        "6": 717.9376227788314
+      },
+      "silhouette_by_k": {
+        "2": 0.0968287929321211,
+        "3": 0.04254568958635225,
+        "4": 0.04486490984794423,
+        "5": 0.05158743069971485,
+        "6": 0.045474580898270445
+      },
+      "cluster_summary": [
+        {
+          "cluster": 0,
+          "n_companies": 3,
+          "mean_emissions_tCO2e": 2934.6787082649153,
+          "example_companies": [
+            "C010",
+            "C017",
+            "C022"
+          ],
+          "majority_sector": "Heavy Manufacturing",
+          "majority_industry": "Chemicals"
+        },
+        {
+          "cluster": 1,
+          "n_companies": 21,
+          "mean_emissions_tCO2e": 5889.100631271665,
+          "example_companies": [
+            "C001",
+            "C002",
+            "C003"
+          ],
+          "majority_sector": "Heavy Manufacturing",
+          "majority_industry": "Steel"
+        }
+      ],
+      "industry_purity": 0.4166666666666667
+    }
+  },
+  "driver_recovery": {
+    "test": {
+      "industry_mean": {
+        "rmse": 0.8052829038438244,
+        "mae": 0.6619036826186502,
+        "r2": 0.5979147457183102
+      },
+      "sector_driver_linear": {
+        "rmse": 0.060129717341948906,
+        "mae": 0.04793680944272202,
+        "r2": 0.9977581863309876
+      }
+    },
+    "cv": {
+      "industry_mean": {
+        "rmse_mean": 0.7940609626544934,
+        "rmse_std": 0.14908864252465232,
+        "mae_mean": 0.5923566569305222,
+        "mae_std": 0.07909842245642446,
+        "r2_mean": 0.5985880806170023,
+        "r2_std": 0.15178481290786247
+      },
+      "sector_driver_linear": {
+        "rmse_mean": 0.059889919278622014,
+        "rmse_std": 0.0001915620439636314,
+        "mae_mean": 0.04784085925459752,
+        "mae_std": 0.00015292707999908802,
+        "r2_mean": 0.9977359651775874,
+        "r2_std": 0.000549504968681092
+      }
+    },
+    "standardized_driver_coefficients": {
+      "Agriculture": {
+        "log1p(livestock/revenue)": 0.8312968543008012,
+        "log(Agricultural_Land_Ha/revenue)": 0.2845500377796555,
+        "log(fertilizer per ha)": 0.20414821505158354
+      },
+      "Energy": {
+        "log(Generation_MWh/revenue)": 0.48951805499888607,
+        "Fossil_Generation_Share": 0.31741631927377284,
+        "Renewable_Electricity_Share": -0.055728979038563636
+      },
+      "Heavy Manufacturing": {
+        "log(Process_Throughput_Tonnes/revenue)": 0.4945318232836625,
+        "log(Fuel_Consumption_GJ/revenue)": 0.43309138691525034,
+        "Thermal_Efficiency_Percent": -0.3587035073669936,
+        "Recycled_Input_Share": -0.2569090982736366
+      },
+      "Information Technology": {
+        "log(Data_Center_IT_Load_MWh/revenue)": 0.988301364294321,
+        "log(grid factor)": 0.40787302487775845,
+        "Renewable_Electricity_Share": -0.20673967057059175,
+        "Power_Usage_Effectiveness": 0.15526725084754128
+      },
+      "Retail": {
+        "log(Purchased_Electricity_MWh/revenue)": 0.6472073964766021,
+        "log(grid factor)": 0.5903016822146555,
+        "Renewable_Electricity_Share": -0.35276880333469113,
+        "log(Floor_Area_m2/revenue)": 0.269068914872535,
+        "Cold_Chain_Share": 0.14883155945133233
+      },
+      "Transport": {
+        "log(Vehicle_Km/revenue)": 0.4330426067139639,
+        "Average_Load_Factor": -0.22402424045108124,
+        "Air_Freight_Share": 0.22126456117312254
+      }
+    },
+    "interpretation": "Positive control informed by the simulator equations. Coefficients fit on training companies."
+  },
+  "split_and_balance": {
+    "feature_set": "disclosure",
+    "logistic_C": 1.0,
+    "design": "Repeated sector-stratified company holdouts within development data.",
+    "runs": [
+      {
+        "seed": 42,
+        "requested_fraction": 0.15,
+        "n_train_companies": 96,
+        "validation_companies_by_sector": {
+          "Agriculture": 3,
+          "Energy": 3,
+          "Heavy Manufacturing": 3,
+          "Information Technology": 3,
+          "Retail": 3,
+          "Transport": 3
+        },
+        "train_positive_rate": 0.24992588031381135,
+        "validation_positive_rate": 0.15419935534878063,
+        "regression": {
+          "rmse": 0.8890461629024776,
+          "mae": 0.6938400194914679,
+          "r2": 0.15435052870089472
+        },
+        "logistic": {
+          "uniform": {
+            "accuracy": 0.74569725719151,
+            "f1": 0.36840117815874934,
+            "precision": 0.298531211750306,
+            "recall": 0.4809702228357326,
+            "roc_auc": 0.7616933841092297,
+            "false_negatives": 2632.0,
+            "false_positives": 5731.0,
+            "true_positives": 2439.0,
+            "true_negatives": 22084.0,
+            "illustrative_cost": 18891.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "balanced": {
+            "accuracy": 0.7347807577692635,
+            "f1": 0.396401384083045,
+            "precision": 0.305363045100757,
+            "recall": 0.5647801222638533,
+            "roc_auc": 0.7561565620782409,
+            "false_negatives": 2207.0,
+            "false_positives": 6515.0,
+            "true_positives": 2864.0,
+            "true_negatives": 21300.0,
+            "illustrative_cost": 17550.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        }
+      },
+      {
+        "seed": 42,
+        "requested_fraction": 0.2,
+        "n_train_companies": 90,
+        "validation_companies_by_sector": {
+          "Agriculture": 4,
+          "Energy": 4,
+          "Heavy Manufacturing": 4,
+          "Information Technology": 4,
+          "Retail": 4,
+          "Transport": 4
+        },
+        "train_positive_rate": 0.24987532688682115,
+        "validation_positive_rate": 0.17366812625433314,
+        "regression": {
+          "rmse": 0.9320640140548565,
+          "mae": 0.7424962592649867,
+          "r2": 0.24966663006339362
+        },
+        "logistic": {
+          "uniform": {
+            "accuracy": 0.7485860244480934,
+            "f1": 0.5295724161474781,
+            "precision": 0.3922498261584171,
+            "recall": 0.81483913328956,
+            "roc_auc": 0.7691157466125488,
+            "false_negatives": 1410.0,
+            "false_positives": 9614.0,
+            "true_positives": 6205.0,
+            "true_negatives": 26619.0,
+            "illustrative_cost": 16664.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "balanced": {
+            "accuracy": 0.6878534938879767,
+            "f1": 0.48873781330544247,
+            "precision": 0.34151179787011904,
+            "recall": 0.8590938936309914,
+            "roc_auc": 0.7723630919521586,
+            "false_negatives": 1073.0,
+            "false_positives": 12614.0,
+            "true_positives": 6542.0,
+            "true_negatives": 23619.0,
+            "illustrative_cost": 17979.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        }
+      },
+      {
+        "seed": 42,
+        "requested_fraction": 0.3,
+        "n_train_companies": 78,
+        "validation_companies_by_sector": {
+          "Agriculture": 6,
+          "Energy": 6,
+          "Heavy Manufacturing": 6,
+          "Information Technology": 6,
+          "Retail": 6,
+          "Transport": 6
+        },
+        "train_positive_rate": 0.24987018090466367,
+        "validation_positive_rate": 0.25621845162075046,
+        "regression": {
+          "rmse": 1.1928538910328628,
+          "mae": 0.9983069525848952,
+          "r2": -0.13675174599570683
+        },
+        "logistic": {
+          "uniform": {
+            "accuracy": 0.7452867481603114,
+            "f1": 0.5922356091030789,
+            "precision": 0.5020426690876079,
+            "recall": 0.7219321148825065,
+            "roc_auc": 0.700814870366787,
+            "false_negatives": 4686.0,
+            "false_positives": 12067.0,
+            "true_positives": 12166.0,
+            "true_negatives": 36853.0,
+            "illustrative_cost": 35497.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "balanced": {
+            "accuracy": 0.7418050234142188,
+            "f1": 0.5849342523341643,
+            "precision": 0.4972986451666528,
+            "recall": 0.7100640873486826,
+            "roc_auc": 0.729296177447099,
+            "false_negatives": 4886.0,
+            "false_positives": 12096.0,
+            "true_positives": 11966.0,
+            "true_negatives": 36824.0,
+            "illustrative_cost": 36526.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        }
+      },
+      {
+        "seed": 43,
+        "requested_fraction": 0.15,
+        "n_train_companies": 96,
+        "validation_companies_by_sector": {
+          "Agriculture": 3,
+          "Energy": 3,
+          "Heavy Manufacturing": 3,
+          "Information Technology": 3,
+          "Retail": 3,
+          "Transport": 3
+        },
+        "train_positive_rate": 0.24992017879948913,
+        "validation_positive_rate": 0.2159885665632792,
+        "regression": {
+          "rmse": 0.9557373830913609,
+          "mae": 0.764951311755576,
+          "r2": 0.339997895906625
+        },
+        "logistic": {
+          "uniform": {
+            "accuracy": 0.8277686553548622,
+            "f1": 0.6511885700209386,
+            "precision": 0.5787629994526546,
+            "recall": 0.7443333802618611,
+            "roc_auc": 0.815262967927299,
+            "false_negatives": 1816.0,
+            "false_positives": 3848.0,
+            "true_positives": 5287.0,
+            "true_negatives": 21935.0,
+            "illustrative_cost": 12928.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "balanced": {
+            "accuracy": 0.8212005108556832,
+            "f1": 0.6431172614712308,
+            "precision": 0.5652405846580604,
+            "recall": 0.7458820216809798,
+            "roc_auc": 0.8386105721526007,
+            "false_negatives": 1805.0,
+            "false_positives": 4075.0,
+            "true_positives": 5298.0,
+            "true_negatives": 21708.0,
+            "illustrative_cost": 13100.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        }
+      },
+      {
+        "seed": 43,
+        "requested_fraction": 0.2,
+        "n_train_companies": 90,
+        "validation_companies_by_sector": {
+          "Agriculture": 4,
+          "Energy": 4,
+          "Heavy Manufacturing": 4,
+          "Information Technology": 4,
+          "Retail": 4,
+          "Transport": 4
+        },
+        "train_positive_rate": 0.24988140850209817,
+        "validation_positive_rate": 0.23173234811165846,
+        "regression": {
+          "rmse": 0.9838383318368819,
+          "mae": 0.8107900435853614,
+          "r2": 0.44270854000424564
+        },
+        "logistic": {
+          "uniform": {
+            "accuracy": 0.82915982484948,
+            "f1": 0.6606568516421291,
+            "precision": 0.6120530468356555,
+            "recall": 0.7176459009939966,
+            "roc_auc": 0.8416664030771688,
+            "false_negatives": 2869.0,
+            "false_positives": 4622.0,
+            "true_positives": 7292.0,
+            "true_negatives": 29065.0,
+            "illustrative_cost": 18967.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "balanced": {
+            "accuracy": 0.8263090676883781,
+            "f1": 0.6710435383552177,
+            "precision": 0.5979524286044184,
+            "recall": 0.7644916838893809,
+            "roc_auc": 0.8474500985932817,
+            "false_negatives": 2393.0,
+            "false_positives": 5223.0,
+            "true_positives": 7768.0,
+            "true_negatives": 28464.0,
+            "illustrative_cost": 17188.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        }
+      },
+      {
+        "seed": 43,
+        "requested_fraction": 0.3,
+        "n_train_companies": 78,
+        "validation_companies_by_sector": {
+          "Agriculture": 6,
+          "Energy": 6,
+          "Heavy Manufacturing": 6,
+          "Information Technology": 6,
+          "Retail": 6,
+          "Transport": 6
+        },
+        "train_positive_rate": 0.24996842238221548,
+        "validation_positive_rate": 0.19129720853858784,
+        "regression": {
+          "rmse": 1.2952810103334276,
+          "mae": 1.039297795580915,
+          "r2": -0.11343381172927103
+        },
+        "logistic": {
+          "uniform": {
+            "accuracy": 0.7832816396034786,
+            "f1": 0.5089230345207745,
+            "precision": 0.4491607881294089,
+            "recall": 0.587029089175012,
+            "roc_auc": 0.7838607701330372,
+            "false_negatives": 5196.0,
+            "false_positives": 9058.0,
+            "true_positives": 7386.0,
+            "true_negatives": 44132.0,
+            "illustrative_cost": 35038.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "balanced": {
+            "accuracy": 0.7750714589795049,
+            "f1": 0.49986477349560515,
+            "precision": 0.43493352159077536,
+            "recall": 0.58758543951677,
+            "roc_auc": 0.7767474590226373,
+            "false_negatives": 5189.0,
+            "false_positives": 9605.0,
+            "true_positives": 7393.0,
+            "true_negatives": 43585.0,
+            "illustrative_cost": 35550.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        }
+      },
+      {
+        "seed": 44,
+        "requested_fraction": 0.15,
+        "n_train_companies": 96,
+        "validation_companies_by_sector": {
+          "Agriculture": 3,
+          "Energy": 3,
+          "Heavy Manufacturing": 3,
+          "Information Technology": 3,
+          "Retail": 3,
+          "Transport": 3
+        },
+        "train_positive_rate": 0.24988596971355592,
+        "validation_positive_rate": 0.2137079608343976,
+        "regression": {
+          "rmse": 0.7844783214418339,
+          "mae": 0.6575160711959566,
+          "r2": 0.6901722342397787
+        },
+        "logistic": {
+          "uniform": {
+            "accuracy": 0.8389892355409597,
+            "f1": 0.726257560874735,
+            "precision": 0.5703613479496549,
+            "recall": 0.9994308480364257,
+            "roc_auc": 0.9795281048331343,
+            "false_negatives": 4.0,
+            "false_positives": 5291.0,
+            "true_positives": 7024.0,
+            "true_negatives": 20567.0,
+            "illustrative_cost": 5311.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "balanced": {
+            "accuracy": 0.9298789758559873,
+            "f1": 0.8589947413476825,
+            "precision": 0.7531631996568733,
+            "recall": 0.9994308480364257,
+            "roc_auc": 0.9954231888507317,
+            "false_negatives": 4.0,
+            "false_positives": 2302.0,
+            "true_positives": 7024.0,
+            "true_negatives": 23556.0,
+            "illustrative_cost": 2322.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        }
+      },
+      {
+        "seed": 44,
+        "requested_fraction": 0.2,
+        "n_train_companies": 90,
+        "validation_companies_by_sector": {
+          "Agriculture": 4,
+          "Energy": 4,
+          "Heavy Manufacturing": 4,
+          "Information Technology": 4,
+          "Retail": 4,
+          "Transport": 4
+        },
+        "train_positive_rate": 0.24988749011737518,
+        "validation_positive_rate": 0.2286535303776683,
+        "regression": {
+          "rmse": 0.869012956422493,
+          "mae": 0.7522693228498254,
+          "r2": 0.6297249025922788
+        },
+        "logistic": {
+          "uniform": {
+            "accuracy": 0.839810253603357,
+            "f1": 0.6895606824007778,
+            "precision": 0.6191269841269841,
+            "recall": 0.7780769998005187,
+            "roc_auc": 0.8393912743666183,
+            "false_negatives": 2225.0,
+            "false_positives": 4799.0,
+            "true_positives": 7801.0,
+            "true_negatives": 29023.0,
+            "illustrative_cost": 15924.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "balanced": {
+            "accuracy": 0.8314632366356505,
+            "f1": 0.6849151530655752,
+            "precision": 0.5981531128984212,
+            "recall": 0.801117095551566,
+            "roc_auc": 0.8510484030032351,
+            "false_negatives": 1994.0,
+            "false_positives": 5396.0,
+            "true_positives": 8032.0,
+            "true_negatives": 28426.0,
+            "illustrative_cost": 15366.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        }
+      },
+      {
+        "seed": 44,
+        "requested_fraction": 0.3,
+        "n_train_companies": 78,
+        "validation_companies_by_sector": {
+          "Agriculture": 6,
+          "Energy": 6,
+          "Heavy Manufacturing": 6,
+          "Information Technology": 6,
+          "Retail": 6,
+          "Transport": 6
+        },
+        "train_positive_rate": 0.24995438788542237,
+        "validation_positive_rate": 0.27966307851365324,
+        "regression": {
+          "rmse": 0.8826278685427149,
+          "mae": 0.7294508111126643,
+          "r2": 0.5797497079609852
+        },
+        "logistic": {
+          "uniform": {
+            "accuracy": 0.7799671592775042,
+            "f1": 0.6090128059653104,
+            "precision": 0.6053168635875403,
+            "recall": 0.6127541589648798,
+            "roc_auc": 0.7973906902496662,
+            "false_negatives": 7123.0,
+            "false_positives": 7349.0,
+            "true_positives": 11271.0,
+            "true_negatives": 40029.0,
+            "illustrative_cost": 42964.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          },
+          "balanced": {
+            "accuracy": 0.7702061667578909,
+            "f1": 0.615263211485592,
+            "precision": 0.5785064624222116,
+            "recall": 0.6570077199086659,
+            "roc_auc": 0.7939421323119933,
+            "false_negatives": 6309.0,
+            "false_positives": 8805.0,
+            "true_positives": 12085.0,
+            "true_negatives": 38573.0,
+            "illustrative_cost": 40350.0,
+            "fn_weight": 5.0,
+            "fp_weight": 1.0
+          }
+        }
+      }
+    ]
+  },
+  "notes": {
+    "question": "Given scale, energy, activity, logistics, management, workforce, and financial features, can we predict whether a company is carbon-intensive relative to its own sector?",
+    "feature_sets": {
+      "operational": "All 60 grouped predictors, including energy and activity quantities.",
+      "disclosure": "Physical quantities removed, including daily water and waste."
+    },
+    "target": "Log emissions intensity minus the log training median intensity in the same sector. A high emitter is above the training 75th percentile inside its sector.",
+    "leakage": "Scope 1, scope 2, operational tonnes, and emissions intensity are excluded from every feature set.",
+    "validation": "Grouped CV (up to 5 folds) holding out companies inside sectors with at least two training companies. 20% of companies held out for test, also inside each sector.",
+    "cost": "Illustrative cost = 5*FN + 1*FP on the test confusion matrix, at the default threshold and at a threshold tuned on out-of-fold training scores."
+  }
+}

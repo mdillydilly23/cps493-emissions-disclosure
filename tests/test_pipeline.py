@@ -35,7 +35,8 @@ from src.train_regression import run_all_feature_sets as run_reg
 
 @pytest.fixture(scope="module")
 def split(df):
-    return company_train_test_split(df)
+    # Cover every company and reporting year while keeping multi-model CI practical.
+    return company_train_test_split(df[df[DATE_COL].str[-2:].isin(["01", "15"])])
 
 
 def test_regression_end_to_end(split, results_in_tmp):
@@ -46,6 +47,7 @@ def test_regression_end_to_end(split, results_in_tmp):
         assert {"baseline_mean", "linear_regression", "random_forest"} <= set(models)
         for name in ("baseline_mean", "linear_regression"):
             assert {"train", "test", "cv", "test_by_sector"} <= set(models[name]["metrics"])
+        assert {"rmse_mean", "r2_mean"} <= set(models["linear_regression"]["metrics"]["cv"])
         assert models["tree_best_params"]
         assert RETAIL_SECTOR in models["linear_regression"]["metrics"]["test_by_sector"]
     operational = out["feature_sets"]["operational"]
@@ -77,6 +79,11 @@ def test_classification_end_to_end(split, results_in_tmp):
         models = out["feature_sets"][feature_set]
         logit = models["logistic_regression"]
         assert logit["cost_tuned_threshold_test"] is not None
+        for name in ("logistic_regression", "linear_svc", "rbf_svc"):
+            search = models["parameter_searches"][name]
+            assert len(search["candidates"]) == 3
+            assert search["best_params"] == max(search["candidates"], key=lambda r: r["f1_mean"])["params"]
+        assert (results_in_tmp / f"feature_weights_logistic_{feature_set}.png").exists()
         assert models["baseline_stratified"]["cost_tuned_threshold_test"] is None
         assert np.isfinite(models["rbf_svc"]["metrics"]["cv"]["f1_mean"])
     operational = out["feature_sets"]["operational"]
@@ -200,3 +207,45 @@ def test_diagnostics_describe_sector_gap_and_feature_count(df):
     assert out["manufacturing_to_retail_intensity_ratio"] >= 10
     assert out["max_abs_feature_correlation"] < 0.90
     assert sum(out["features_by_group"].values()) == out["n_features_operational"]
+
+
+def test_candidate_selection_reports_both_regression_scores(uneven_sector_panel):
+    from src.evaluation import parameter_search
+
+    report = parameter_search(
+        uneven_sector_panel, REGRESSION_TARGET, FEATURE_SET_OPERATIONAL,
+        DecisionTreeRegressor(random_state=42), {"max_depth": [1, 2]},
+    )
+    assert report["folds"] == 3
+    assert len(report["candidates"]) == 2
+    best = min(report["candidates"], key=lambda row: row["rmse_mean"])
+    assert best["params"] == report["best_params"]
+    for row in report["candidates"]:
+        assert np.isfinite([row["rmse_mean"], row["r2_mean"], row["r2_std"]]).all()
+
+
+def test_calendar_lag_respects_filtered_index():
+    frame = pd.DataFrame({
+        COMPANY_COL: ["A", "A"], DATE_COL: ["2022-02-28", "2023-02-28"],
+        INTENSITY_COL: [7.0, 9.0],
+    }, index=[15, 32])
+    lagged, names = add_lag_features(frame)
+    assert lagged[names[0]].tolist() == [7.0]
+
+
+def test_driver_control_is_fit_to_training_companies(split, results_in_tmp):
+    from src.driver_recovery import driver_recovery
+
+    out = driver_recovery(*split)
+    for name in ("industry_mean", "sector_driver_linear"):
+        assert {"rmse", "r2"} <= out["test"][name].keys()
+        assert {"rmse_mean", "r2_mean"} <= out["cv"][name].keys()
+    assert out["test"]["sector_driver_linear"]["rmse"] < out["test"]["industry_mean"]["rmse"]
+    assert (results_in_tmp / "feature_weights_sector_drivers.png").exists()
+
+
+def test_leap_day_lag_uses_previous_february_28():
+    dates = pd.to_datetime(["2023-02-28", "2024-02-28", "2024-02-29"], utc=True)
+    frame = pd.DataFrame({COMPANY_COL: "A", DATE_COL: dates, INTENSITY_COL: [8., 9., 10.]})
+    out, names = add_lag_features(frame)
+    assert out[names[0]].tolist() == [8., 8.]

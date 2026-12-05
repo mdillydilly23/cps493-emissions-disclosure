@@ -16,6 +16,13 @@ data/raw/*.csv
 # Outputs
 results/*
 !results/.gitkeep
+# Small grading artifacts from the full experiment.
+!results/model_comparison.json
+!results/model_scores.csv
+!results/tuning_candidates.csv
+!results/split_and_balance.csv
+!results/feature_weights_sector_drivers.png
+!results/feature_weights_logistic_disclosure.png
 
 # Jupyter
 .ipynb_checkpoints/

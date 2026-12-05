@@ -11,12 +11,18 @@ if str(ROOT) not in sys.path:
 
 from src.cluster_companies import run_kmeans  # noqa: E402
 from src.config import (  # noqa: E402
+    COMPANY_COL,
+    SECTOR_COL,
+    RANDOM_STATE,
     COST_FN_WEIGHT,
     COST_FP_WEIGHT,
     CV_FOLDS,
     RESULTS_DIR,
     TEST_COMPANY_FRACTION,
 )
+from scripts.summarize_results import export_tables
+from src.driver_recovery import driver_recovery
+from src.experiments import split_and_balance_study
 from src.diagnostics import data_diagnostics  # noqa: E402
 from src.load_data import load_dataset, resolve_data_path  # noqa: E402
 from src.plots import save_correlation_plot, write_json  # noqa: E402
@@ -30,10 +36,13 @@ def build_comparison() -> dict:
     """Load and split the data once, then run every experiment on that same split."""
     data_path = resolve_data_path()
     print(f"Using data: {data_path}")
-    df = clean_data(load_dataset())
+    raw = load_dataset()
+    df = clean_data(raw)
     train_df, test_df = company_train_test_split(df)
 
     diagnostics = data_diagnostics(df)
+    diagnostics["missing_raw_cells"] = int(raw.isna().sum().sum())
+    del raw
     correlations = save_correlation_plot(df)
 
     reg = run_reg(train_df, test_df)
@@ -47,11 +56,20 @@ def build_comparison() -> dict:
     return {
         "data_path": str(data_path.relative_to(ROOT)),
         "data_diagnostics": diagnostics,
+        "company_holdout": {
+            "seed": RANDOM_STATE, "requested_test_fraction": TEST_COMPANY_FRACTION,
+            "test_companies_by_sector": {
+                sector: sorted(rows[COMPANY_COL].unique().tolist())
+                for sector, rows in test_df.groupby(SECTOR_COL)
+            },
+        },
         "correlations_top": correlations,
         "regression": reg,
         "classification": clf,
         "temporal_check": temporal,
         "kmeans": kmeans,
+        "driver_recovery": driver_recovery(train_df, test_df),
+        "split_and_balance": split_and_balance_study(train_df),
         "notes": {
             "question": (
                 "Given scale, energy, activity, logistics, management, workforce, and "
@@ -63,7 +81,7 @@ def build_comparison() -> dict:
                 "disclosure": "Physical quantities removed, including daily water and waste.",
             },
             "target": (
-                "Log emissions intensity minus the training median intensity in the same "
+                "Log emissions intensity minus the log training median intensity in the same "
                 "sector. A high emitter is above the training 75th percentile inside its sector."
             ),
             "leakage": (
@@ -144,6 +162,7 @@ def _write_legacy_outputs(payload: dict) -> None:
 def main() -> None:
     payload = build_comparison()
     write_json("model_comparison.json", payload)
+    export_tables(payload, RESULTS_DIR)
     _write_legacy_outputs(payload)
     _print_summary(payload)
     print("\nWrote results/model_comparison.json and figures.")

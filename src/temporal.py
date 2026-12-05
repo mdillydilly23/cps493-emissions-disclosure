@@ -8,6 +8,7 @@ comparison.
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import HistGradientBoostingRegressor
@@ -20,22 +21,12 @@ from src.config import (
     INTENSITY_COL,
     RANDOM_STATE,
     REGRESSION_TARGET,
+    SECTOR_COL,
     TIME_SPLIT_TEST_START_YEAR,
     YEAR_COL,
 )
 from src.evaluation import regression_metrics
 from src.preprocess import add_sector_relative_targets, build_xy, make_model_pipeline
-
-
-def _one_year_earlier(dates: pd.Series) -> pd.Series:
-    """Same month and day in the previous year. Feb 29 falls back to Feb 28."""
-    dates = pd.to_datetime(dates)
-    year = dates.dt.year - 1
-    month = dates.dt.month
-    day = dates.dt.day
-    not_leap = ~((year % 4 == 0) & ((year % 100 != 0) | (year % 400 == 0)))
-    day = day.mask((month == 2) & (day == 29) & not_leap, 28)
-    return pd.to_datetime({"year": year.to_numpy(), "month": month.to_numpy(), "day": day.to_numpy()})
 
 
 def add_lag_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
@@ -49,14 +40,25 @@ def add_lag_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     lookup = out[[COMPANY_COL, DATE_COL, INTENSITY_COL]].rename(
         columns={DATE_COL: "_prior_date", INTENSITY_COL: "Intensity_Lag_1y"}
     )
-    out["_prior_date"] = _one_year_earlier(out[DATE_COL])
+    out["_prior_date"] = out[DATE_COL] - pd.DateOffset(years=1)
     out = out.merge(lookup, on=[COMPANY_COL, "_prior_date"], how="left", validate="many_to_one")
     out = out.drop(columns=["_prior_date"]).sort_values([COMPANY_COL, DATE_COL])
     lag_cols = ["Intensity_Lag_1y"]
     return out.dropna(subset=lag_cols).reset_index(drop=True), lag_cols
 
 
-def run_temporal_check(df: pd.DataFrame) -> dict:
+TEMPORAL_MODELS = {
+    "baseline_mean": (DummyRegressor, False),
+    "linear_regression_no_lags": (LinearRegression, False),
+    "linear_regression_with_lags": (LinearRegression, True),
+    "hist_gradient_boosting_no_lags": (HistGradientBoostingRegressor, False),
+    "hist_gradient_boosting_with_lags": (HistGradientBoostingRegressor, True),
+}
+
+
+def run_temporal_check(df: pd.DataFrame, model: str | None = None) -> dict:
+    if model is not None and model not in {*TEMPORAL_MODELS, "last_year_persistence"}:
+        raise ValueError(f"Unknown temporal model {model!r}")
     if YEAR_COL not in df.columns or df[YEAR_COL].isna().all():
         return {"skipped": True, "reason": "No usable reporting year."}
 
@@ -75,8 +77,15 @@ def run_temporal_check(df: pd.DataFrame) -> dict:
         pipe = make_model_pipeline(tr, FEATURE_SET_DISCLOSURE, estimator)
         return regression_metrics(y_test, pipe.fit(x_train, y_train).predict(x_test))
 
-    def boosting() -> HistGradientBoostingRegressor:
-        return HistGradientBoostingRegressor(random_state=RANDOM_STATE)
+    metrics = {}
+    if model in (None, "last_year_persistence"):
+        medians = train.groupby(SECTOR_COL)[INTENSITY_COL].median()
+        predicted = np.log(test["Intensity_Lag_1y"]) - np.log(test[SECTOR_COL].map(medians))
+        metrics["last_year_persistence"] = regression_metrics(test[REGRESSION_TARGET], predicted)
+    for name, (factory, with_lags) in TEMPORAL_MODELS.items():
+        if model is None or name == model:
+            kwargs = {"random_state": RANDOM_STATE} if factory is HistGradientBoostingRegressor else {}
+            metrics[name] = score(factory(**kwargs), with_lags)
 
     return {
         "feature_set": FEATURE_SET_DISCLOSURE,
@@ -87,11 +96,5 @@ def run_temporal_check(df: pd.DataFrame) -> dict:
         "lag_features": lag_cols,
         "n_train_rows": int(len(train)),
         "n_test_rows": int(len(test)),
-        "test_metrics": {
-            "baseline_mean": score(DummyRegressor(strategy="mean"), with_lags=False),
-            "linear_regression_no_lags": score(LinearRegression(), with_lags=False),
-            "linear_regression_with_lags": score(LinearRegression(), with_lags=True),
-            "hist_gradient_boosting_no_lags": score(boosting(), with_lags=False),
-            "hist_gradient_boosting_with_lags": score(boosting(), with_lags=True),
-        },
+        "test_metrics": metrics,
     }

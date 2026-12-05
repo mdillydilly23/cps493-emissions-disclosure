@@ -182,6 +182,11 @@ TREE_PARAM_GRID = {
     "min_samples_leaf": [5, 20, 50],
 }
 
+# Fit each bootstrap tree on a draw of 10% of training rows in the daily panel.
+FOREST_SAMPLE_FRACTION = 0.10
+C_GRID = [0.1, 1.0, 10.0]
+TREE_SEARCH_MAX_ROWS = 25000
+
 FOREST_N_ESTIMATORS = 200
 FOREST_MIN_SAMPLES_LEAF = 5
 

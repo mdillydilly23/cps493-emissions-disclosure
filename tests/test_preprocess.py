@@ -11,6 +11,7 @@ from src.config import (
     DATASET_YEARS,
     DATE_COL,
     DISCLOSURE_DROP_COLS,
+    FEATURE_DICTIONARY,
     FEATURE_SET_DISCLOSURE,
     FEATURE_SET_OPERATIONAL,
     FEATURE_SETS,
@@ -94,10 +95,12 @@ def test_split_holds_out_whole_companies_in_every_sector(df):
     assert set(train[SECTOR_COL]) == set(test[SECTOR_COL]) == set(df[SECTOR_COL])
 
 
-def test_split_warns_when_too_few_companies(df):
+def test_small_split_still_holds_out_companies(df):
     few = df[df[COMPANY_COL].isin(df[COMPANY_COL].unique()[:3])]
-    with pytest.warns(UserWarning, match="random row split"):
-        company_train_test_split(few)
+    train, test = company_train_test_split(few)
+    assert set(train[COMPANY_COL]).isdisjoint(test[COMPANY_COL])
+    with pytest.raises(ValueError, match="at least two companies"):
+        company_train_test_split(few[few[COMPANY_COL] == few[COMPANY_COL].iloc[0]])
 
 
 def test_labels_use_training_companies_inside_each_sector(df):
@@ -169,6 +172,7 @@ def test_dataset_file_matches_generator_and_dictionary():
         atol=1e-4,
     )
     dictionary = feature_dictionary_frame()
+    pd.testing.assert_frame_equal(dictionary, pd.read_csv(FEATURE_DICTIONARY))
     assert set(dictionary["column"]) == set(saved.columns)
     assert set(dictionary.loc[dictionary["role"] == "feature", "column"]) == set(
         operational_feature_names()
@@ -189,3 +193,16 @@ def test_missing_dataset_raises(monkeypatch, tmp_path):
     monkeypatch.setattr("src.load_data.FULL_DATA", tmp_path / "missing.csv")
     with pytest.raises(FileNotFoundError):
         load_dataset()
+
+
+def test_feature_sets_ignore_unregistered_columns(df):
+    extra = df.head(2).assign(Accidentally_Exported_Label=[0, 1])
+    for feature_set in FEATURE_SETS:
+        assert "Accidentally_Exported_Label" not in feature_columns(extra, feature_set)
+
+
+def test_missing_intensity_cannot_be_labeled_negative(raw_df):
+    invalid = raw_df.head(1).copy()
+    invalid[INTENSITY_COL] = np.nan
+    with pytest.raises(ValueError, match="Emissions_Intensity"):
+        clean_data(invalid)

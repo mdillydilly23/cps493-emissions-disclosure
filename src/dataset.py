@@ -1028,7 +1028,9 @@ def _expand_to_days(panel: pd.DataFrame, rng: np.random.Generator) -> pd.DataFra
 def _round_significant(values: np.ndarray, digits: int = _STORED_SIGNIFICANT_DIGITS) -> np.ndarray:
     """Round each nonzero value to ``digits`` significant figures. Zeros stay zero."""
     out = np.array(values, dtype=float, copy=True)
-    nonzero = np.isfinite(out) & (out != 0.0)
+    if not np.isfinite(out).all():
+        raise ValueError("Cannot round a non-finite dataset value.")
+    nonzero = out != 0.0
     if not nonzero.any():
         return out
     exponents = np.floor(np.log10(np.abs(out[nonzero]))).astype(int)
@@ -1305,10 +1307,15 @@ def validate_dataset(df: pd.DataFrame) -> dict[str, float | str]:
 
     retail = df[SECTOR_COL] == RETAIL_SECTOR
     manufacturing = df[SECTOR_COL] == MANUFACTURING_SECTOR
-    if not (df.loc[retail, "Process_Throughput_Tonnes"] == 0).all():
-        raise ValueError("Retail rows must not carry process throughput.")
-    if not (df.loc[manufacturing, "Data_Center_IT_Load_MWh"] == 0).all():
-        raise ValueError("Manufacturing rows must not carry a data-center IT load.")
+    for col, sectors in ZERO_OUTSIDE.items():
+        if df.loc[~df[SECTOR_COL].isin(sectors), col].ne(0).any():
+            raise ValueError(f"{col} has nonzero observations outside its applicable sectors.")
+    # The stored measurements were rounded independently to four significant digits.
+    if not np.allclose(df[SCOPE1_COL] + df[SCOPE2_COL], df[OPERATIONAL_COL], rtol=0.0015, atol=0):
+        raise ValueError("The scope components must sum to operational emissions.")
+    expected_intensity = df[OPERATIONAL_COL] * _days_in_year(df[DATE_COL]) / df[REVENUE_COL]
+    if not np.allclose(expected_intensity, df[INTENSITY_COL], rtol=0.0015, atol=0):
+        raise ValueError("Intensity must agree with annualized daily emissions per unit of revenue.")
     crops = df[INDUSTRY_COL] == "Crops"
     if not (df.loc[crops, "Livestock_Animal_Units"] == 0).all():
         raise ValueError("Crop specialists must not carry livestock.")
@@ -1383,7 +1390,9 @@ def _assert_complete_calendar(df: pd.DataFrame) -> int:
 
 
 def _format_number(value: float) -> str:
-    if not np.isfinite(value) or value == 0.0:
+    if not np.isfinite(value):
+        raise ValueError("Cannot write a non-finite dataset value.")
+    if value == 0.0:
         return "0"
     return np.format_float_positional(float(value), unique=True, trim="-")
 

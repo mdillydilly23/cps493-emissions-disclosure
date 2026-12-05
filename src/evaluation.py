@@ -11,10 +11,12 @@ from joblib import Parallel, delayed
 from sklearn.base import clone
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import (
+    get_scorer,
     accuracy_score,
     confusion_matrix,
     f1_score,
-    get_scorer,
+    precision_score,
+    recall_score,
     mean_absolute_error,
     mean_squared_error,
     r2_score,
@@ -34,6 +36,7 @@ from src.config import (
     REGRESSION_TARGET,
     SECTOR_COL,
     TREE_PARAM_GRID,
+    TREE_SEARCH_MAX_ROWS,
 )
 from src.preprocess import (
     add_sector_relative_targets,
@@ -44,11 +47,11 @@ from src.preprocess import (
 # ---------------------------------------------------------------- metrics
 
 
-def regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
+def regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | None]:
     return {
         "rmse": float(np.sqrt(mean_squared_error(y_true, y_pred))),
         "mae": float(mean_absolute_error(y_true, y_pred)),
-        "r2": float(r2_score(y_true, y_pred)),
+        "r2": float(r2_score(y_true, y_pred)) if len(y_true) > 1 else None,
     }
 
 
@@ -58,6 +61,8 @@ def classification_metrics(
     out: dict[str, float | None] = {
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "f1": float(f1_score(y_true, y_pred, zero_division=0)),
+        "precision": float(precision_score(y_true, y_pred, zero_division=0)),
+        "recall": float(recall_score(y_true, y_pred, zero_division=0)),
         "roc_auc": None,
     }
     if y_score is not None and len(np.unique(y_true)) > 1:
@@ -172,11 +177,11 @@ def _metrics_by_sector(
 def grouped_regression_cv(
     train_df: pd.DataFrame, estimator, feature_set: str
 ) -> dict[str, float]:
-    """RMSE by company fold. Each fold rebuilds the sector median from its training companies."""
+    """Summarize regression errors and R² on whole-company folds."""
     splits = company_group_splits(train_df)
     if not splits:
-        return {"rmse_mean": float("nan"), "rmse_std": float("nan")}
-    scores: list[float] = []
+        return {f"{metric}_{stat}": None for metric in ("rmse", "r2") for stat in ("mean", "std")}
+    scores = []
     for train_idx, val_idx in splits:
         fold_train, fold_val = add_sector_relative_targets(
             train_df.iloc[train_idx], train_df.iloc[val_idx]
@@ -184,8 +189,17 @@ def grouped_regression_cv(
         X_tr, y_tr = build_xy(fold_train, REGRESSION_TARGET, feature_set)
         X_va, y_va = build_xy(fold_val, REGRESSION_TARGET, feature_set)
         model = clone(make_model_pipeline(fold_train, feature_set, estimator)).fit(X_tr, y_tr)
-        scores.append(regression_metrics(y_va, model.predict(X_va))["rmse"])
-    return {"rmse_mean": float(np.mean(scores)), "rmse_std": float(np.std(scores))}
+        scores.append(regression_metrics(y_va, model.predict(X_va)))
+    return summarize_folds(scores)
+
+
+def summarize_folds(rows) -> dict:
+    summary = {}
+    for metric in rows[0]:
+        values = [row[metric] for row in rows if row[metric] is not None]
+        summary[f"{metric}_mean"] = float(np.mean(values)) if values else None
+        summary[f"{metric}_std"] = float(np.std(values)) if values else None
+    return summary
 
 
 def grouped_classification_cv(
@@ -202,11 +216,7 @@ def grouped_classification_cv(
     the F1 summary plus the out-of-fold labels and scores (used to tune the
     decision threshold).
     """
-    summary: dict[str, Any] = {"f1_mean": float("nan"), "f1_std": float("nan")}
-    if max_rows is not None and len(train_df) > max_rows:
-        train_df = train_df.sample(max_rows, random_state=RANDOM_STATE)
-        summary["cv_rows_subsampled"] = max_rows
-
+    summary: dict[str, Any] = {"f1_mean": None, "f1_std": None}
     splits = company_group_splits(train_df)
     if not splits:
         return summary, np.array([]), np.array([])
@@ -220,6 +230,9 @@ def grouped_classification_cv(
             train_df.iloc[train_idx], train_df.iloc[val_idx]
         )
 
+        if max_rows is not None and len(fold_train) > max_rows:
+            fold_train = fold_train.sample(max_rows, random_state=RANDOM_STATE)
+            summary["cv_training_rows_per_fold_cap"] = max_rows
         X_tr, y_tr = build_xy(fold_train, CLASSIFICATION_TARGET, feature_set)
         X_va, y_va = build_xy(fold_val, CLASSIFICATION_TARGET, feature_set)
         model = clone(pipe).fit(X_tr, y_tr)
@@ -239,38 +252,56 @@ def grouped_classification_cv(
 # ---------------------------------------------------------------- tuning
 
 
-def tune_tree(
-    train_df: pd.DataFrame,
-    target: str,
-    feature_set: str,
-    estimator,
-    scoring: str,
-) -> dict[str, Any]:
-    """Pick tree depth and leaf size using sector targets fit inside each fold."""
+def parameter_search(train_df, target, feature_set, estimator, grid, max_rows=None, scoring=None):
+    """Compare candidates on identical held-out companies with training-only targets."""
     splits = company_group_splits(train_df)
+    metric = "rmse" if target == REGRESSION_TARGET else "f1"
+    default_scorer = "neg_root_mean_squared_error" if target == REGRESSION_TARGET else "f1"
+    custom_scorer = get_scorer(scoring) if scoring and scoring != default_scorer else None
+    if custom_scorer:
+        metric = scoring
+    candidates = list(ParameterGrid(grid))
+    report = {"selection_metric": metric, "folds": len(splits), "fit_row_cap": max_rows,
+              "best_params": {}, "candidates": []}
     if not splits:
-        return {}
-    candidates = list(ParameterGrid(TREE_PARAM_GRID))
-    scorer = get_scorer(scoring)
+        return report
 
-    def score_fold(train_idx: np.ndarray, val_idx: np.ndarray) -> list[float]:
-        fold_train, fold_val = add_sector_relative_targets(
-            train_df.iloc[train_idx], train_df.iloc[val_idx]
-        )
-        X_tr, y_tr = build_xy(fold_train, target, feature_set)
-        X_va, y_va = build_xy(fold_val, target, feature_set)
-        preprocessor = make_model_pipeline(fold_train, feature_set, estimator)["prep"]
-        X_tr = preprocessor.fit_transform(X_tr, y_tr)
-        X_va = preprocessor.transform(X_va)
-        return [
-            scorer(clone(estimator).set_params(**params).fit(X_tr, y_tr), X_va, y_va)
-            for params in candidates
-        ]
+    def score_fold(train_idx, val_idx):
+        train, val = add_sector_relative_targets(train_df.iloc[train_idx], train_df.iloc[val_idx])
+        if max_rows is not None and len(train) > max_rows:
+            train = train.sample(max_rows, random_state=RANDOM_STATE)
+        X_tr, y_tr = build_xy(train, target, feature_set)
+        X_va, y_va = build_xy(val, target, feature_set)
+        prep = make_model_pipeline(train, feature_set, estimator)["prep"]
+        X_tr = prep.fit_transform(X_tr, y_tr)
+        X_va = prep.transform(X_va)
+        scores = []
+        for params in candidates:
+            model = clone(estimator).set_params(**params).fit(X_tr, y_tr)
+            prediction = model.predict(X_va)
+            if target == REGRESSION_TARGET:
+                scores.append(regression_metrics(y_va, prediction))
+            else:
+                scores.append({"f1": float(f1_score(y_va, prediction, zero_division=0))})
+            if custom_scorer:
+                scores[-1][metric] = float(custom_scorer(model, X_va, y_va))
+        return scores
 
-    fold_scores = Parallel(n_jobs=-1, prefer="threads")(
-        delayed(score_fold)(train_idx, val_idx) for train_idx, val_idx in splits
+    folds = Parallel(n_jobs=min(2, len(splits)), prefer="threads")(
+        delayed(score_fold)(tr, va) for tr, va in splits
     )
-    return candidates[int(np.nanargmax(np.mean(fold_scores, axis=0)))]
+    for params, scores in zip(candidates, zip(*folds)):
+        report["candidates"].append({"params": params, **summarize_folds(scores)})
+    means = [row[f"{metric}_mean"] for row in report["candidates"]]
+    best = np.argmin(means) if metric == "rmse" else np.argmax(means)
+    report["best_params"] = candidates[int(best)]
+    return report
+
+
+def tune_tree(train_df, target, feature_set, estimator, scoring):
+    """Compatibility entry point returning only the winning parameters."""
+    return parameter_search(train_df, target, feature_set, estimator, TREE_PARAM_GRID,
+                            TREE_SEARCH_MAX_ROWS, scoring=scoring)["best_params"]
 
 
 # ---------------------------------------------------------------- fitting
@@ -370,7 +401,8 @@ def positive_scores(
     if use_decision_function and hasattr(model, "decision_function"):
         return pipe.decision_function(X)
     if hasattr(model, "predict_proba"):
-        return pipe.predict_proba(X)[:, 1]
+        positive = np.flatnonzero(model.classes_ == 1)
+        return pipe.predict_proba(X)[:, positive[0]] if positive.size else np.zeros(len(X))
     return None
 
 
