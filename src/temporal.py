@@ -45,12 +45,12 @@ def add_lag_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     the previous year when that year is not a leap year.
     """
     out = df.copy()
-    out[DATE_COL] = pd.to_datetime(out[DATE_COL])
+    out[DATE_COL] = pd.to_datetime(out[DATE_COL], format="mixed").dt.normalize()
     lookup = out[[COMPANY_COL, DATE_COL, INTENSITY_COL]].rename(
         columns={DATE_COL: "_prior_date", INTENSITY_COL: "Intensity_Lag_1y"}
     )
     out["_prior_date"] = _one_year_earlier(out[DATE_COL])
-    out = out.merge(lookup, on=[COMPANY_COL, "_prior_date"], how="left")
+    out = out.merge(lookup, on=[COMPANY_COL, "_prior_date"], how="left", validate="many_to_one")
     out = out.drop(columns=["_prior_date"]).sort_values([COMPANY_COL, DATE_COL])
     lag_cols = ["Intensity_Lag_1y"]
     return out.dropna(subset=lag_cols).reset_index(drop=True), lag_cols

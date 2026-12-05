@@ -60,7 +60,7 @@ def build_comparison() -> dict:
             ),
             "feature_sets": {
                 "operational": "All 60 grouped predictors, including energy and activity quantities.",
-                "disclosure": "Physical energy and activity quantities removed.",
+                "disclosure": "Physical quantities removed, including daily water and waste.",
             },
             "target": (
                 "Log emissions intensity minus the training median intensity in the same "
@@ -71,7 +71,8 @@ def build_comparison() -> dict:
                 "from every feature set."
             ),
             "validation": (
-                f"Grouped CV (k={CV_FOLDS}) holding out companies inside every sector; "
+                f"Grouped CV (up to {CV_FOLDS} folds) holding out companies inside sectors "
+                "with at least two training companies. "
                 f"{TEST_COMPANY_FRACTION:.0%} of companies held out for test, also inside each sector."
             ),
             "cost": (

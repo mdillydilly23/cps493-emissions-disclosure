@@ -31,7 +31,11 @@ def data_diagnostics(df: pd.DataFrame) -> dict:
     return {
         "n_rows": int(len(df)),
         "n_companies": int(df[COMPANY_COL].nunique()),
-        "n_calendar_days": int(pd.to_datetime(df[DATE_COL]).nunique()) if DATE_COL in df.columns else 0,
+        "n_calendar_days": (
+            int(pd.to_datetime(df[DATE_COL], format="mixed").dt.normalize().nunique())
+            if DATE_COL in df.columns
+            else 0
+        ),
         "n_features_operational": len(features),
         "n_features_disclosure": len(feature_columns(df, FEATURE_SET_DISCLOSURE)),
         "features_by_group": {group: len(columns) for group, columns in FEATURE_GROUPS.items()},

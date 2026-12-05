@@ -769,7 +769,6 @@ def _shock_drivers(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
         "Agricultural_Land_Ha",
         "Freight_Tonne_Km",
         "Floor_Area_m2",
-        "Fuel_Consumption_GJ",
     )
     for column in quantity_columns:
         shock = np.exp(rng.normal(0.0, 0.22, n))
@@ -1302,7 +1301,7 @@ def validate_dataset(df: pd.DataFrame) -> dict[str, float | str]:
     industry_n = df.groupby(COMPANY_COL)[INDUSTRY_COL].nunique()
     if sector_n.max() != 1 or industry_n.max() != 1:
         raise ValueError("Sector and industry must be constant inside each company.")
-    _assert_complete_calendar(df)
+    n_days = _assert_complete_calendar(df)
 
     retail = df[SECTOR_COL] == RETAIL_SECTOR
     manufacturing = df[SECTOR_COL] == MANUFACTURING_SECTOR
@@ -1343,7 +1342,7 @@ def validate_dataset(df: pd.DataFrame) -> dict[str, float | str]:
     return {
         "n_rows": float(len(df)),
         "n_companies": float(df[COMPANY_COL].nunique()),
-        "n_days": float(pd.to_datetime(df[DATE_COL]).nunique()),
+        "n_days": float(n_days),
         "n_features": float(len(features)),
         "max_abs_correlation": pairs[0][2],
         "max_abs_correlation_pair": f"{pairs[0][0]} & {pairs[0][1]}",
@@ -1351,11 +1350,11 @@ def validate_dataset(df: pd.DataFrame) -> dict[str, float | str]:
     }
 
 
-def _assert_complete_calendar(df: pd.DataFrame) -> None:
-    """Every company has every calendar day of every reporting year, once."""
+def _assert_complete_calendar(df: pd.DataFrame) -> int:
+    """Check that every company has each calendar day once and return the day count."""
     if DATE_COL not in df.columns:
         raise ValueError("Dataset must include Date, with one row per company per day.")
-    dates = pd.to_datetime(df[DATE_COL], errors="coerce")
+    dates = pd.to_datetime(df[DATE_COL], errors="coerce", format="mixed").dt.normalize()
     if dates.isna().any():
         raise ValueError("Date must be a calendar date.")
     if not np.array_equal(dates.dt.year.to_numpy(), df[YEAR_COL].to_numpy()):
@@ -1365,7 +1364,7 @@ def _assert_complete_calendar(df: pd.DataFrame) -> None:
         for year in pd.unique(df[YEAR_COL])
     }
     counted = (
-        df.groupby([COMPANY_COL, YEAR_COL], sort=False)[DATE_COL]
+        dates.groupby([df[COMPANY_COL], df[YEAR_COL]], sort=False)
         .agg(["size", "nunique"])
         .reset_index()
     )
@@ -1380,6 +1379,7 @@ def _assert_complete_calendar(df: pd.DataFrame) -> None:
     years_per_company = df.groupby(COMPANY_COL)[YEAR_COL].nunique()
     if int(years_per_company.min()) != len(expected):
         raise ValueError("Every company must appear in every reporting year.")
+    return int(dates.nunique())
 
 
 def _format_number(value: float) -> str:

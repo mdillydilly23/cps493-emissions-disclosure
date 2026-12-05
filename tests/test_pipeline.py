@@ -3,21 +3,30 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from src.cluster_companies import company_features, run_kmeans
 from src.config import (
+    CLASSIFICATION_TARGET,
     COMPANY_COL,
     DATE_COL,
+    FEATURE_SET_OPERATIONAL,
     FEATURE_SETS,
     INTENSITY_COL,
     LEAKAGE_COLS,
     MANUFACTURING_SECTOR,
     REGRESSION_TARGET,
     RETAIL_SECTOR,
+    SECTOR_COL,
     YEAR_COL,
 )
 from src.diagnostics import data_diagnostics
-from src.evaluation import cost_minimizing_threshold, illustrative_cost
+from src.evaluation import (
+    company_group_splits,
+    cost_minimizing_threshold,
+    illustrative_cost,
+    tune_tree,
+)
 from src.preprocess import company_train_test_split
 from src.temporal import add_lag_features, run_temporal_check
 from src.train_classification import run_all_feature_sets as run_clf
@@ -86,6 +95,62 @@ def test_cost_threshold_prefers_catching_positives():
     assert 0.2 < cutoff <= 0.4
     cost = illustrative_cost(y, (score >= cutoff).astype(int))
     assert cost["false_negatives"] == 0 and cost["illustrative_cost"] == 1
+
+
+def test_cost_threshold_checks_scores_between_quantiles():
+    scores = np.arange(1001, dtype=float)
+    labels = (scores == 999).astype(int)
+    assert cost_minimizing_threshold(labels, scores) == 999
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_cost_threshold_can_reject_all_tied_scores(dtype):
+    scores = np.full(7, 0.8, dtype=dtype)
+    labels = np.array([0, 0, 0, 0, 0, 0, 1])
+    cutoff = cost_minimizing_threshold(labels, scores)
+    assert not (scores >= cutoff).any()
+
+
+@pytest.fixture
+def uneven_sector_panel():
+    return pd.DataFrame({
+        COMPANY_COL: np.repeat(["A", "B", "C", "D"], 4),
+        SECTOR_COL: np.repeat(["Retail", "Retail", "Retail", "Energy"], 4),
+        INTENSITY_COL: np.tile([1.0, 2.0, 3.0, 10.0], 4) + np.repeat([0.0, 0.1, 0.2, 0.3], 4),
+        "Employees": np.tile([10, 20, 30, 40], 4),
+    })
+
+
+def test_grouped_cv_keeps_single_company_sector_in_training(uneven_sector_panel):
+    sectors = uneven_sector_panel[SECTOR_COL]
+    splits = company_group_splits(uneven_sector_panel)
+    assert len(splits) == 3
+    for train_idx, val_idx in splits:
+        assert "Energy" in set(sectors.iloc[train_idx])
+        assert set(sectors.iloc[val_idx]) == {"Retail"}
+
+
+@pytest.mark.parametrize(
+    "target, estimator, scoring",
+    [
+        (CLASSIFICATION_TARGET, DecisionTreeClassifier(), "f1"),
+        (REGRESSION_TARGET, DecisionTreeRegressor(), "neg_root_mean_squared_error"),
+    ],
+)
+def test_tree_tuning_rebuilds_targets_from_fold_training(uneven_sector_panel, target, estimator, scoring):
+    uneven_sector_panel[target] = np.nan
+    params = tune_tree(uneven_sector_panel, target, FEATURE_SET_OPERATIONAL, estimator, scoring)
+    assert set(params) == {"max_depth", "min_samples_leaf"}
+
+
+def test_lag_lookup_uses_calendar_days_with_mixed_times():
+    frame = pd.DataFrame({
+        COMPANY_COL: ["A", "A"],
+        DATE_COL: ["2022-06-03 13:45:00", "2023-06-03"],
+        INTENSITY_COL: [10.0, 20.0],
+    })
+    lagged, lag_cols = add_lag_features(frame)
+    assert lagged[lag_cols[0]].tolist() == [10.0]
 
 
 def test_lag_features_use_the_same_date_last_year(df):

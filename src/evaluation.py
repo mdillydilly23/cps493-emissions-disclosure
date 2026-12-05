@@ -7,18 +7,20 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
 from sklearn.base import clone
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
     f1_score,
+    get_scorer,
     mean_absolute_error,
     mean_squared_error,
     r2_score,
     roc_auc_score,
 )
-from sklearn.model_selection import GridSearchCV
+from sklearn.model_selection import ParameterGrid
 from sklearn.pipeline import Pipeline
 
 from src.config import (
@@ -79,25 +81,36 @@ def illustrative_cost(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float
 
 def cost_minimizing_threshold(y_true: np.ndarray, y_score: np.ndarray) -> float:
     """Score cutoff with the lowest illustrative cost (predict 1 when score >= cutoff)."""
-    candidates = np.unique(np.quantile(y_score, np.linspace(0, 1, 201)))
-    positives = y_true == 1
-    costs = [
-        COST_FN_WEIGHT * np.sum(positives & (y_score < t))
-        + COST_FP_WEIGHT * np.sum(~positives & (y_score >= t))
-        for t in candidates
-    ]
-    return float(candidates[int(np.argmin(costs))])
+    scores = np.asarray(y_score)
+    labels = np.asarray(y_true)
+    if scores.ndim != 1 or scores.shape != labels.shape:
+        raise ValueError("Threshold selection requires matching one-dimensional labels and scores.")
+    if not scores.size or not np.isfinite(scores).all():
+        raise ValueError("Threshold selection requires nonempty, finite scores.")
+
+    order = np.argsort(scores)
+    scores = scores[order]
+    positives = labels[order] == 1
+    # Start by predicting every row positive and track the cost as rows turn negative.
+    cost_changes = np.where(positives, COST_FN_WEIGHT, -COST_FP_WEIGHT)
+    costs = np.r_[0, np.cumsum(cost_changes)]
+    # Tied scores switch together. The last candidate predicts no positives.
+    boundaries = np.r_[0, np.flatnonzero(scores[1:] != scores[:-1]) + 1, len(scores)]
+    best = boundaries[np.argmin(costs[boundaries])]
+    if best == len(scores):
+        return float(np.nextafter(scores[-1], np.inf))
+    return float(scores[best])
 
 
 # ---------------------------------------------------------------- cross-validation
 
 
 def company_group_splits(df: pd.DataFrame) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Hold out companies in every sector on each fold.
+    """Hold out companies in every sector with enough companies for validation.
 
     Folds are positional indexes into ``df``. A company is never on both sides
-    of a fold. Sectors with at least two companies contribute to every fold
-    when they have enough companies.
+    of a fold. Single-company sectors stay in training in every fold so every
+    validation sector has a training baseline.
     """
     n_companies = df[COMPANY_COL].nunique()
     if n_companies < 2:
@@ -106,7 +119,7 @@ def company_group_splits(df: pd.DataFrame) -> list[tuple[np.ndarray, np.ndarray]
         counts = df.groupby(SECTOR_COL)[COMPANY_COL].nunique()
         usable = counts[counts >= 2]
         n_splits = min(CV_FOLDS, int(usable.min())) if len(usable) else 0
-        sector_frames = [sub for _, sub in df.groupby(SECTOR_COL)]
+        sector_frames = [sub for sector, sub in df.groupby(SECTOR_COL) if sector in usable.index]
     else:
         n_splits = min(CV_FOLDS, n_companies)
         sector_frames = [df]
@@ -233,25 +246,31 @@ def tune_tree(
     estimator,
     scoring: str,
 ) -> dict[str, Any]:
-    """Pick tree depth / leaf size by grouped CV on the training companies.
-
-    For classification the labels come from the full-training sector cuts rather
-    than per-fold cuts; that only affects which grid point wins, not any reported
-    test metric.
-    """
+    """Pick tree depth and leaf size using sector targets fit inside each fold."""
     splits = company_group_splits(train_df)
     if not splits:
         return {}
-    X, y = build_xy(train_df, target, feature_set)
-    search = GridSearchCV(
-        make_model_pipeline(train_df, feature_set, estimator),
-        {f"model__{name}": values for name, values in TREE_PARAM_GRID.items()},
-        cv=splits,
-        scoring=scoring,
-        n_jobs=-1,
+    candidates = list(ParameterGrid(TREE_PARAM_GRID))
+    scorer = get_scorer(scoring)
+
+    def score_fold(train_idx: np.ndarray, val_idx: np.ndarray) -> list[float]:
+        fold_train, fold_val = add_sector_relative_targets(
+            train_df.iloc[train_idx], train_df.iloc[val_idx]
+        )
+        X_tr, y_tr = build_xy(fold_train, target, feature_set)
+        X_va, y_va = build_xy(fold_val, target, feature_set)
+        preprocessor = make_model_pipeline(fold_train, feature_set, estimator)["prep"]
+        X_tr = preprocessor.fit_transform(X_tr, y_tr)
+        X_va = preprocessor.transform(X_va)
+        return [
+            scorer(clone(estimator).set_params(**params).fit(X_tr, y_tr), X_va, y_va)
+            for params in candidates
+        ]
+
+    fold_scores = Parallel(n_jobs=-1, prefer="threads")(
+        delayed(score_fold)(train_idx, val_idx) for train_idx, val_idx in splits
     )
-    search.fit(X, y)
-    return {k.removeprefix("model__"): v for k, v in search.best_params_.items()}
+    return candidates[int(np.nanargmax(np.mean(fold_scores, axis=0)))]
 
 
 # ---------------------------------------------------------------- fitting

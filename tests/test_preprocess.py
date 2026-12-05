@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -22,9 +24,17 @@ from src.config import (
     REGRESSION_TARGET,
     RETAIL_SECTOR,
     SECTOR_COL,
+    YEAR_COL,
     operational_feature_names,
 )
-from src.dataset import INDUSTRY_BY_SECTOR, build_dataset, feature_dictionary_frame, validate_dataset
+from src.dataset import (
+    INDUSTRY_BY_SECTOR,
+    _assert_complete_calendar,
+    _shock_drivers,
+    build_dataset,
+    feature_dictionary_frame,
+    validate_dataset,
+)
 from src.load_data import load_dataset
 from src.preprocess import (
     add_sector_relative_targets,
@@ -55,6 +65,7 @@ def test_disclosure_set_drops_physical_drivers(df):
     operational = set(feature_columns(df, FEATURE_SET_OPERATIONAL))
     disclosure = set(feature_columns(df, FEATURE_SET_DISCLOSURE))
     assert operational - disclosure == set(DISCLOSURE_DROP_COLS)
+    assert {"Water_Withdrawal_m3", "Waste_Generated_Tonnes"} <= operational - disclosure
 
 
 def test_unknown_feature_set_rejected(df):
@@ -113,6 +124,29 @@ def test_each_company_year_covers_every_calendar_day(df):
     counts = df.groupby([COMPANY_COL, "Reporting_Year"])[DATE_COL].nunique()
     assert counts.min() >= 365
     assert df.groupby(COMPANY_COL)["Sector"].nunique().max() == 1
+
+
+def test_calendar_validation_counts_days_with_mixed_times():
+    days = pd.date_range("2024-01-01", "2024-12-31", freq="D")
+    frame = pd.DataFrame({COMPANY_COL: "A", YEAR_COL: 2024, DATE_COL: days.strftime("%Y-%m-%d")})
+    frame.loc[0, DATE_COL] = "2024-01-01 12:00:00"
+    assert _assert_complete_calendar(frame) == 366
+
+    frame.loc[365, DATE_COL] = "2024-12-30 01:00:00"
+    with pytest.raises(ValueError, match="365 distinct dates.*expected 366 calendar days"):
+        _assert_complete_calendar(frame)
+
+
+def test_fuel_gets_one_annual_quantity_shock(df):
+    fuel_col = "Fuel_Consumption_GJ"
+    fuel_rows = df.index[df[fuel_col].gt(0)]
+    sample = df.loc[fuel_rows[:4]]
+    rng = Mock(spec=np.random.Generator)
+    rng.normal.side_effect = lambda loc, scale, size: np.full(size, 0.1 if scale == 0.22 else 0.0)
+
+    result = _shock_drivers(sample, rng)
+
+    np.testing.assert_allclose(result[fuel_col], sample[fuel_col] * np.exp(0.1))
 
 
 def test_dataset_file_matches_generator_and_dictionary():

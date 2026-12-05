@@ -156,6 +156,8 @@ DISCLOSURE_DROP_COLS = [
     "Agricultural_Land_Ha",
     "Fertilizer_kg_per_Ha",
     "Livestock_Animal_Units",
+    "Water_Withdrawal_m3",
+    "Waste_Generated_Tonnes",
 ]
 
 FEATURE_SET_OPERATIONAL = "operational"

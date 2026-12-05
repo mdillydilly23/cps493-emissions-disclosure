@@ -36,7 +36,7 @@ Each company has one sector and one industry on every row. Activity that is not 
 
 ### Feature groups
 
-The operational set uses all 60. The disclosure set drops the physical quantities (electricity, fuel, throughput, freight, generation, vehicle kilometers, land, livestock, and the other columns in `DISCLOSURE_DROP_COLS` in `src/config.py`). Rates, targets, and workforce fields stay.
+The operational set uses all 60 predictors. The disclosure set uses 45 and excludes physical quantities such as electricity, fuel, throughput, freight, water withdrawn, and waste generated. See `DISCLOSURE_DROP_COLS` in `src/config.py` for the full list. Rates, targets, and workforce fields stay.
 
 | Group | What it holds |
 |--|--|
@@ -86,11 +86,11 @@ The suite trains the models on three years of the daily panel, so it takes sever
 | **A — Regression** | `Log_Intensity_Vs_Sector` | Mean baseline; linear regression; tuned and unrestricted decision trees; random forest; gradient boosting |
 | **B — Classification** | `High_Emitter_Flag` | Stratified-random baseline; logistic regression; linear and RBF SVM; tuned decision tree; random forest; gradient boosting |
 
-- **Two feature sets.** Operational uses all 60 predictors. Disclosure removes the physical energy and activity quantities.
+- **Two feature sets.** Operational uses all 60 predictors. Disclosure removes physical energy and activity quantities, including daily water withdrawal and waste generation.
 - **High-emitter label.** `1` when intensity exceeds the 75th percentile of **training companies in the same sector**. In cross-validation the cut is recomputed inside each fold.
 - **Evaluation split.** 20% of companies are held out **inside each sector**, so every sector has unseen companies and no test row shares a company with training.
-- **Cross-validation.** Five company folds. Each fold holds out companies from every sector.
-- **Tuning.** Tree depth and leaf size are chosen by that grouped CV (`TREE_PARAM_GRID` in `src/config.py`).
+- **Cross-validation.** Up to five company folds. Each fold holds out companies from sectors with at least two training companies. A sector with one training company stays in training in every fold.
+- **Tuning.** Tree depth and leaf size are chosen by grouped CV (`TREE_PARAM_GRID` in `src/config.py`). Each fold computes its sector median and high-emitter cutoff from its training companies.
 - **Sector contrast.** A separate linear regression for Heavy Manufacturing and for Retail, using only columns that move inside a company. That is where fuel and efficiency can show up for a mill, and electricity, renewable share, and floor area for a retailer.
 - **Preprocessing.** Median imputation and scaling for numeric columns, one-hot encoding for text columns, fit on training data inside each sklearn pipeline. Structural zeros are already 0; they are not filled with another sector's median.
 - **Feature importance.** Permutation importance on the held-out companies.
