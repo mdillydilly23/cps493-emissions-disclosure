@@ -246,3 +246,13 @@ def test_model_command_writes_one_json(monkeypatch, raw_df, results_in_tmp):
     assert set(written["feature_sets"]) == {"disclosure"}
     assert REGRESSION_TARGET == written["feature_sets"]["disclosure"]["baseline_industry_mean"]["target"]
     assert INTENSITY_COL not in written
+
+
+def test_negative_control_compares_industry_with_and_without_noise(split):
+    from src.experiments import negative_control_study
+
+    out = negative_control_study(split[0])
+    json.dumps(out, allow_nan=False)
+    assert len(out["noise_features"]) == 25
+    assert set(out["results"]) == {"industry_only", "industry_plus_noise", "disclosure_set", "operational_set"}
+    assert out["results"]["industry_plus_noise"]["n_features"] == 26

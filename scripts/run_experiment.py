@@ -10,7 +10,7 @@ from src.cluster_companies import run_kmeans
 from src.config import RESULTS_DIR
 from src.diagnostics import data_diagnostics, target_variance_decomposition
 from src.driver_recovery import driver_recovery
-from src.experiments import repeated_split_study, split_and_balance_study
+from src.experiments import negative_control_study, repeated_split_study, split_and_balance_study
 from src.load_data import load_dataset
 from src.plots import save_correlation_plot, write_json
 from src.preprocess import add_sector_relative_targets, clean_data, company_train_test_split
@@ -22,7 +22,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="experiment", required=True)
     for name in ("diagnostics", "correlations", "kmeans", "sector-weights", "driver-recovery",
-                 "split-and-balance", "repeated-splits", "variance"):
+                 "split-and-balance", "repeated-splits", "variance", "negative-control"):
         commands.add_parser(name)
     temporal = commands.add_parser("temporal")
     temporal.add_argument("--model", choices=[*TEMPORAL_MODELS, "last_year_persistence"])
@@ -40,6 +40,8 @@ def main():
             result = split_and_balance_study(train)
         elif name == "repeated-splits":
             result = repeated_split_study(df)
+        elif name == "negative-control":
+            result = negative_control_study(train)
         elif name == "variance":
             result = target_variance_decomposition(add_sector_relative_targets(train, test)[0])
         elif name == "diagnostics":

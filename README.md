@@ -80,7 +80,7 @@ They stay in the data on purpose, as a negative control:
 
 - **A model that resists overfitting gives them no weight.** Each company has one fixed value of each field, repeated every day, so with 114 training companies a value such as an injury rate of 3.17 identifies a single company. A tree that splits on it is memorizing companies.
 - **Importance analyses are checked against them.** Permutation importance is reported next to random company-constant "probe" columns (`Probe_Noise_*`); a feature that does not beat every probe is indistinguishable from noise. A noise feature ranking high is evidence of memorization, not a finding.
-- **The comparison measures their cost.** In grouped cross-validation, an industry-only linear model scores better than the same model with the 22 governance, workforce, and financial columns added (see the findings report).
+- **The comparison measures their cost.** In company-grouped cross-validation on development companies, an industry-only linear model reaches R² 0.51; adding the 25 noise features drops it to 0.14 (`python scripts/run_experiment.py negative-control`, `results/negative_control.json`).
 
 ### Feature sets
 
@@ -106,7 +106,7 @@ pip install -r requirements-dev.txt -e .
 python scripts/run_preliminary.py
 ```
 
-The editable install makes `src` importable from the scripts. The full run fits every model on the 263,088-row panel and takes about an hour on four cores; it uses about 2.5 GB of memory. Rebuilding the dataset (`python scripts/build_sector_dataset.py`) is optional: the committed file is current.
+The editable install makes `src` importable from the scripts. The full run fits every model on the 263,088-row panel and takes about an hour on four cores; it uses about 2–3 GB of memory. Rebuilding the dataset (`python scripts/build_sector_dataset.py`) is optional: the committed file is current.
 
 Run the checks:
 
@@ -130,6 +130,7 @@ python scripts/run_experiment.py variance
 python scripts/run_experiment.py correlations
 python scripts/run_experiment.py split-and-balance
 python scripts/run_experiment.py repeated-splits
+python scripts/run_experiment.py negative-control
 python scripts/run_experiment.py sector-weights
 python scripts/run_experiment.py driver-recovery
 python scripts/run_experiment.py temporal
@@ -188,6 +189,7 @@ Never model inputs (`LEAKAGE_COLS` in `src/config.py`): `Scope1_tCO2e`, `Scope2_
 | `model_scores.csv`, `sector_scores.csv` | Train, CV, and test scores with 95% company-bootstrap intervals; the same per sector |
 | `tuning_candidates.csv` | Every search candidate, its fold mean and standard deviation, and whether it was selected |
 | `split_and_balance.csv`, `repeated_splits.csv` | Nine development holdouts; ten full holdouts per model and feature set |
+| `negative_control.json` | Grouped-CV comparison of industry alone, industry plus the noise features, and both feature sets |
 | `feature_weights_*.png`, `feature_group_importance_*.png`, `feature_importance_*.png` | Signed coefficients (with intervals for the contrasts), family importance, tuned-tree importance with probes |
 | `regression_rmse_*.png`, `regression_scatter_*.png`, `tree_overfitting_*.png` | Regression figures per feature set (hexbin scatter) |
 | `classification_cm_*.png`, `classification_roc_*.png` | Confusion matrices and ROC overlays |

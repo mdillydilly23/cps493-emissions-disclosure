@@ -1,132 +1,123 @@
 # Emissions disclosure experiment findings
 
-The evaluation asks whether a company-day is unusually carbon intensive within its sector. The locked company split contains 114 training companies and 30 held-out companies. Every test company contributes 1,827 days. The synthetic dataset contains 60 operational predictors and 45 disclosure predictors. All results below use the complete five-year panel.
+The evaluation asks whether a company is unusually carbon-intensive within its sector. The target is a **company-year** quantity: that year's scope 1 + scope 2 emissions over that year's revenue, relative to the training median in the sector. Rows are still company-days. The locked split holds out 30 of 144 companies (5 per sector, spread 2/2/1 across each sector's industries), leaving 114 development companies. Every held-out score below carries a 95% interval from resampling whole test companies. Numbers come from `results/model_comparison.json` (Python 3.13, numpy 2.5.4, scikit-learn 1.9.1, one BLAS thread; the run took 54 minutes on four cores).
 
-## Predicting emissions intensity
+**How to read the results.** The unit of generalization is the company. 93% of the target's variance lies between companies — 63% between industries and 34% between companies within an industry — and 2% between years. With 30 test companies, intervals are wide and one split can favor a model by chance, so model rankings rest on grouped CV and on the ten-split study, not on one test score.
 
-The target is `log(company-day intensity / training-sector median intensity)`. Lower RMSE means smaller errors in those log units. Higher R² means the predictions explain more variation among the held-out observations.
+## Predicting intensity relative to sector
 
-| Model | Operational RMSE | Operational R² | Disclosure RMSE | Disclosure R² |
+| Model | Operational CV R² | Operational test R² [95% CI] | Disclosure CV R² | Disclosure test R² [95% CI] |
 |---|---:|---:|---:|---:|
-| baseline mean | 1.297 | -0.043 | 1.297 | -0.043 |
-| linear regression | 1.065 | 0.297 | 0.889 | 0.510 |
-| decision tree limited | 1.116 | 0.228 | 1.142 | 0.191 |
-| decision tree unlimited | 1.270 | -0.001 | 1.193 | 0.118 |
-| random forest | 1.034 | 0.337 | 1.004 | 0.375 |
-| hist gradient boosting | 0.879 | 0.521 | 0.998 | 0.383 |
+| baseline mean | −0.05 | −0.00 [−0.18, −0.00] | −0.05 | −0.00 [−0.18, −0.00] |
+| **baseline industry mean** | 0.51 | **0.77** [0.58, 0.86] | 0.51 | **0.77** [0.58, 0.86] |
+| linear regression | −0.00 | 0.63 [0.33, 0.79] | 0.06 | 0.57 [0.11, 0.76] |
+| decision tree (tuned) | −0.16 | 0.35 [−0.05, 0.58] | −0.16 | 0.35 [−0.05, 0.58] |
+| decision tree (unrestricted) | −0.76 | −0.04 [−1.13, 0.46] | −0.70 | 0.13 [−0.81, 0.55] |
+| random forest | −0.32 | 0.16 [−0.70, 0.59] | −0.38 | 0.06 [−0.84, 0.49] |
+| gradient boosting (tuned) | 0.15 | 0.57 [0.26, 0.71] | 0.14 | 0.51 [0.18, 0.64] |
+| **per-sector Lasso** | **0.60** | 0.76 [0.55, 0.86] | −0.21 | −0.01 [−0.45, 0.21] |
 
-The mean baseline scores below zero on test R² because it predicts the training mean and the held-out companies have a different mean.
+CV R² is the mean over five company folds of development companies. Only the per-sector Lasso on operational features beats the industry baseline in CV. On this particular test split the two tie: the industry baseline happens to score 0.77 here, well above its ten-split mean of 0.60.
 
-### How much signal comes from the generator?
+**Across ten company holdouts** (seeds 42–51, `results/repeated_splits.csv`; fits use four days per month, scoring uses every row):
 
-A training-industry mean achieved held-out RMSE **0.805** and R² **0.598**, outperforming every general-purpose regressor in the table on this holdout. Industry identity alone carries substantial signal in this dataset.
+| Model | Operational R² mean ± SD (min–max) | Disclosure R² mean ± SD (min–max) | Operational high-emitter AUC |
+|---|---:|---:|---:|
+| baseline industry mean | 0.60 ± 0.17 (0.24–0.77) | 0.60 ± 0.17 (0.24–0.77) | 0.86 ± 0.05 |
+| linear regression | 0.48 ± 0.18 (0.16–0.74) | 0.44 ± 0.17 (0.11–0.60) | 0.86 ± 0.06 |
+| **per-sector Lasso** | **0.77 ± 0.07** (0.64–0.86) | −0.02 ± 0.20 (−0.31–0.24) | **0.91 ± 0.04** |
 
-A sector regression informed by the simulator’s transformations achieved held-out RMSE **0.060** and R² **0.998**.
+The per-sector Lasso is the only model that beats industry identity consistently, and it varies least from split to split. It fits one Lasso per sector on unit-aware features (`log1p(quantity)` and `log1p(quantity / revenue)` for each extensive quantity named by the dictionary units); it uses no knowledge of which columns drive emissions. **On disclosure features no model beats industry identity**: the per-sector model overfits (its search picked the most regularized α, 0.3, on the grid edge) and the global models stay below the baseline.
 
-The second model estimates its own slopes. Its error is close to the simulator’s injected log-intensity noise of 0.06. This demonstrates recovery of the simulated relationships. Predictive accuracy on real companies requires a separately sourced evaluation set.
+### How much signal is there?
+
+The generator-informed regression (the positive control: the simulator's transformations, slopes and intercepts fit on training companies) reaches held-out RMSE **0.003** and R² **1.000** on company-year rows, against 0.564 and 0.769 for the industry mean. The drivers fully determine company-year intensity; the general models recover part of it. The gap between the per-sector Lasso (0.76) and the positive control comes from daily measurement noise in the features and the unknown functional form.
+
+### Per sector
+
+Test R² per sector (5 test companies each, so very noisy; `results/sector_scores.csv` has intervals):
+
+| Sector | Industry mean | Linear (op.) | Gradient boosting (op.) | Per-sector Lasso (op.) |
+|---|---:|---:|---:|---:|
+| Agriculture | 0.91 | 0.92 | 0.83 | 0.98 |
+| Energy | 0.50 | −0.14 | 0.36 | 0.76 |
+| Heavy Manufacturing | 0.77 | 0.21 | 0.21 | 0.25 |
+| Information Technology | 0.84 | 0.72 | 0.75 | 0.82 |
+| Retail | 0.70 | 0.74 | 0.62 | 0.88 |
+| Transport | −2.15 | −1.23 | −7.97 | −2.08 |
+
+Transport is negative for every model: its five test companies vary little around a mean that differs from the training sector, so R² against their own mean is harsh. Per-sector R² is descriptive only.
+
+## The noise features are a negative control
+
+25 features (management, workforce, financial, and a few logistics and context fields) are drawn independently of emissions; see the README. Three checks confirm they carry no signal and show which models memorize companies through them:
+
+- **Grouped CV** (`results/negative_control.json`, linear regression on development companies): industry alone R² **0.51**; industry plus the 25 noise features **0.14**; the disclosure set 0.06; the operational set −0.00. Adding company-constant noise costs far more than it can give.
+- **Feature-family importance** (each family shuffled inside each sector on the best model by CV). For the operational per-sector Lasso, activity drops held-out R² by 1.21 and scale by 0.20, while management, workforce, and financial each move it by less than 0.003. For disclosure gradient boosting, context (industry) dominates (0.67) but workforce (0.06) and financial (0.02) also register — that model is fitting noise.
+- **Coefficients.** The disclosure logistic regression's largest standardized weights are environmental capex share (−3.3), employees (−2.8), sites (+2.7), and capex share (+2.4) — a noise feature and proxies, not drivers. Its test ROC-AUC is 0.56.
+
+The tuned trees are shallow (depth 2–3), and their permutation importance never reaches a random probe column: only `Industry` and `RD_Share_of_Revenue` (an industry proxy: the generator raises R&D for IT and chemicals) beat every probe.
 
 ## Flagging high emitters
 
-The positive class represented 25.0% of training rows and 37.7% of held-out rows. F1 below uses each estimator’s default decision rule. ROC-AUC uses continuous scores. The separate 5-to-1 cost threshold experiment is recorded in the JSON.
+The positive class is 24.2% of training company-days and 18.7% of test company-days. Searches select on average precision (threshold-free); F1 uses each model's default rule.
 
-| Classifier | Operational F1 | Operational ROC-AUC | Disclosure F1 | Disclosure ROC-AUC |
-|---|---:|---:|---:|---:|
-| baseline stratified | 0.296 | 0.498 | 0.296 | 0.498 |
-| logistic regression | 0.680 | 0.807 | 0.381 | 0.752 |
-| linear svc | 0.639 | 0.820 | 0.339 | 0.728 |
-| rbf svc | 0.644 | 0.823 | 0.209 | 0.508 |
-| decision tree classifier | 0.315 | 0.647 | 0.464 | 0.629 |
-| random forest classifier | 0.159 | 0.743 | 0.238 | 0.725 |
-| hist gradient boosting classifier | 0.373 | 0.886 | 0.272 | 0.833 |
+| Classifier | Op. CV AP | Op. test F1 [95% CI] | Op. test AUC | Disc. test F1 | Disc. test AUC |
+|---|---:|---:|---:|---:|---:|
+| baseline stratified | 0.28 | 0.21 [0.10, 0.28] | 0.50 | 0.21 | 0.50 |
+| **baseline industry rate** | **0.68** | 0.55 [0.22, 0.80] | **0.87** | 0.55 | 0.87 |
+| logistic regression | 0.51 | 0.52 [0.26, 0.73] | 0.85 | 0.17 | 0.56 |
+| linear SVM | 0.55 | 0.32 [0.05, 0.53] | 0.74 | 0.17 | 0.56 |
+| RBF SVM | 0.52 | 0.45 [0.16, 0.71] | 0.72 | 0.15 | 0.54 |
+| decision tree (tuned) | 0.34 | 0.36 [0.10, 0.57] | 0.67 | 0.36 | 0.67 |
+| random forest | 0.41 | 0.00 [0.00, 0.00] | 0.80 | 0.00 | 0.74 |
+| gradient boosting (tuned) | 0.38 | 0.43 [0.00, 0.72] | 0.73 | 0.39 | 0.70 |
+| per-sector logistic | 0.59 | 0.56 [0.10, 0.84] | 0.78 | 0.30 | 0.48 |
 
-Operational boosting ranked high emitters well (ROC-AUC 0.886), but its default threshold caught only 25.5% of them. At the threshold chosen on training-fold scores, its held-out weighted error cost fell from 79,363 to 14,172.
+**No classifier beats the industry positive rate**, in CV or on test. Labels are company-years, and whether a company-year sits in its sector's top quartile is mostly a matter of industry. The random forest ranks well (AUC 0.80) but its balanced probabilities never reach 0.5, so it predicts no positives at the default rule. Thresholding the per-sector Lasso's regression prediction at each sector's cutoff gives a better ranker than any classifier across the ten splits (AUC 0.91 ± 0.04 against 0.86 ± 0.05 for the industry rate).
 
-## Why these depths and C values?
+At the cost threshold (the median of the per-fold cost-minimizing cutoffs; a missed high-emitter costs 5× a false alarm), the industry rate's default rule already costs 20,822; the cheapest model rule, operational logistic regression, costs 23,998 at its default threshold and 24,808 at the tuned one. Threshold tuning helps models whose scores are badly placed (random forest 51,155 → 36,791; disclosure RBF SVM 56,725 → 40,125) and slightly hurts well-calibrated ones. The JSON lists every model's default and tuned cost.
 
-Each feature set used the same five company folds. Each candidate received the same validation companies and fold-specific sector reference values. Regression trees minimize mean fold RMSE. The classifiers maximize mean fold F1. The table gives the selected score and the standard deviation across folds. The candidate CSV records every tested setting. When an endpoint wins, the result establishes a winner only within the tested range.
+## Why these settings?
 
-| Feature set | Model | Selected setting | Mean CV score | Fold SD |
-|---|---|---|---:|---:|
-| operational | regression tree | max_depth=3, min_samples_leaf=5 | 1.1012 RMSE | 0.1269 |
-| operational | logistic regression | C=0.1 | 0.6684 F1 | 0.0913 |
-| operational | linear svc | C=0.1 | 0.6264 F1 | 0.0638 |
-| operational | rbf svc | C=10.0 | 0.6270 F1 | 0.0507 |
-| operational | decision tree classifier | max_depth=5, min_samples_leaf=5 | 0.4809 F1 | 0.1171 |
-| disclosure | regression tree | max_depth=3, min_samples_leaf=5 | 1.1254 RMSE | 0.1366 |
-| disclosure | logistic regression | C=10.0 | 0.6200 F1 | 0.0086 |
-| disclosure | linear svc | C=1.0 | 0.5389 F1 | 0.0573 |
-| disclosure | rbf svc | C=10.0 | 0.2669 F1 | 0.1599 |
-| disclosure | decision tree classifier | max_depth=5, min_samples_leaf=5 | 0.4986 F1 | 0.1048 |
+Every search used the same five company folds with fold-local sector baselines. Within one standard error of the best mean, the simplest candidate wins. `results/tuning_candidates.csv` lists every candidate.
 
-Operational logistic regression lost validation F1 as C increased. The disclosure fit gained F1 over the same range, which supports tuning each feature set separately.
+| Feature set | Model | Selected | Edge of grid? |
+|---|---|---|---|
+| operational | regression tree | depth 2, leaf 3% of rows | depth (shallowest) |
+| operational | gradient boosting (both tasks) | 7 leaves, min leaf 2,000 rows | yes (simplest corner) |
+| operational | per-sector Lasso | α = 0.1 | no |
+| operational | logistic regression / linear SVM | C = 0.001 | yes (strongest regularization) |
+| operational | RBF SVM | C = 1, γ = 0.0003 | yes (both) |
+| operational | per-sector logistic | C = 0.01 | yes |
+| disclosure | per-sector Lasso | α = 0.3 | yes |
+| disclosure | logistic regression / linear SVM | C = 0.1 / 0.01 | no |
 
-| Feature set | Model | C = 0.1 | C = 1 | C = 10 |
-|---|---|---:|---:|---:|
-| operational | logistic regression | 0.6684 | 0.6240 | 0.6154 |
-| operational | linear svc | 0.6264 | 0.5796 | 0.5849 |
-| operational | rbf svc | 0.4769 | 0.5532 | 0.6270 |
-| disclosure | logistic regression | 0.5991 | 0.6132 | 0.6200 |
-| disclosure | linear svc | 0.5258 | 0.5389 | 0.5387 |
-| disclosure | rbf svc | 0.2461 | 0.2346 | 0.2669 |
-
-For each tree depth below, the cell is the best validation score among the three leaf sizes at that depth.
-
-| Feature set | Task and metric | Depth 3 | Depth 5 | Depth 8 | Depth 12 |
-|---|---|---:|---:|---:|---:|
-| operational | regression, RMSE | 1.1012 | 1.1791 | 1.2384 | 1.2311 |
-| operational | classification, F1 | 0.4112 | 0.4809 | 0.4570 | 0.4593 |
-| disclosure | regression, RMSE | 1.1254 | 1.1846 | 1.2166 | 1.1790 |
-| disclosure | classification, F1 | 0.4233 | 0.4986 | 0.4694 | 0.4278 |
+Nearly every edge is on the side of **more** regularization. With 114 development companies and dozens of company-constant columns, the models want to be as simple as the grid allows; that is the same message as the negative control. For the per-sector Lasso, α = 0.03 had the lowest CV RMSE (0.703); the one-standard-error rule chose α = 0.1 (0.737). The rule was fixed before the test scores were seen and is kept as is.
 
 ## Split choice and class balance
 
-The 20% target produces five held-out companies per sector and leaves 19 for training. Repeated days from a company always stay together. The sensitivity experiment uses only the 114 development companies and repeats each fraction with seeds 42, 43, and 44. Results below are three-seed means for disclosure models. Regularization and decision threshold are fixed across each weighted/unweighted pair.
+Inside the 114 development companies, the disclosure linear model was refit on 15%, 20%, and 30% holdouts with seeds 42–44. Mean R² was 0.25, 0.02, and −0.27, and seed-to-seed spread was larger than the fraction effect (at 20%: −0.17, −0.13, 0.37). Balanced class weights raised recall slightly at similar precision (20% holdout: precision 0.43 → 0.44, recall 0.51 → 0.51; 30%: recall 0.51 → 0.56). The 20% fraction was fixed in advance for company coverage.
 
-| Inner holdout | Validation firms per sector | Linear RMSE | Linear R² | Uniform precision / recall | Balanced precision / recall |
-|---|---:|---:|---:|---:|---:|
-| 15% | 3 | 0.876 | 0.395 | 0.483 / 0.742 | 0.541 / 0.770 |
-| 20% | 4 | 0.928 | 0.441 | 0.541 / 0.770 | 0.513 / 0.808 |
-| 30% | 6 | 1.124 | 0.110 | 0.519 / 0.641 | 0.504 / 0.652 |
+## Which inputs matter inside a company?
 
-In the 20% comparison, balanced weighting recovered more positives and produced lower precision on average. Reducing the number of development companies also changed regression performance. The split fraction was fixed by the intended use and company coverage before examining these outcomes.
+The within-company contrast uses company-year deviations from each company's five-year mean (95 training company-years per sector), with intervals from resampling companies. Reporting year and age are dropped (they coincide once centered, and the grid factor moves linearly with year).
 
-## Which inputs mattered?
-
-These are the strongest signed numeric slopes in the generator-informed regressions. A unit is one training-sector standard deviation of the displayed predictor. Industry intercepts are fit separately within each sector model.
-
-| Sector | Largest absolute slope | Signed slope |
-|---|---|---:|
-| Agriculture | log1p(livestock/revenue) | +0.831 |
-| Energy | log(Generation_MWh/revenue) | +0.490 |
-| Heavy Manufacturing | log(Process_Throughput_Tonnes/revenue) | +0.495 |
-| Information Technology | log(Data_Center_IT_Load_MWh/revenue) | +0.988 |
-| Retail | log(Purchased_Electricity_MWh/revenue) | +0.647 |
-| Transport | log(Vehicle_Km/revenue) | +0.433 |
-
-The logistic classifier assigned the largest absolute standardized numeric coefficients to the following predictors.
-
-- **operational** — Average_Load_Factor (-4.706), Generation_MWh (+3.142), Fossil_Generation_Share (+3.108).
-- **disclosure** — Power_Usage_Effectiveness (+6.532), Average_Load_Factor (-4.224), Fossil_Generation_Share (+3.787).
-
-A coefficient can be large because it acts as a proxy for another input. The generator directly determines sector from industry and grid factor from region and year. Sector rules also force inactive activities to zero. The high-emitter flag is deterministic once intensity and the training-sector cutoff are known. Random noise remains in emissions. The weight and permutation plots answer questions about the fitted models.
+- **Heavy Manufacturing** (held-out within-company R² 0.57): recycled input share −0.11 [−0.14, −0.08], process throughput +0.09 [0.07, 0.11], fuel +0.09 [0.06, 0.12], thermal efficiency −0.07 [−0.10, −0.05]. All four are the generator's manufacturing drivers.
+- **Retail** (R² 0.74): purchased electricity +0.19 [0.15, 0.28], renewable share −0.13 [−0.17, −0.09], floor area +0.09 [0.07, 0.12], cold-chain share +0.04 [0.01, 0.06] — again the generator's retail drivers. Revenue's interval includes zero in both sectors.
 
 ## Time and clustering checks
 
-Last year’s intensity alone achieved RMSE 0.430 and R² 0.867 in the year holdout. Disclosure boosting with the lag achieved RMSE 0.370 and R² 0.902. The later-year comparison uses prior-year observations as they become available. Models using current annual financial values are retrospective.
+On development companies, training on 2021–2022 and testing on 2023–2024: last year's company-year intensity alone gives R² **0.95** (RMSE 0.26). Linear regression improves from 0.82 to 0.93 with the lag on the target's scale; gradient boosting reaches 0.95 without it, because the same companies appear in both periods and their fixed traits identify them. Forecasting a known company is far easier than scoring an unseen one.
 
-K-means selected k=6 by silhouette. Majority-sector purity was 100.0%. Structural zeros help identify sectors, so this result measures the organization built into the teaching data.
+K-means on company averages of all features chose k = 6 with 100% sector purity, but the best silhouette was 0.14 (weak structure: structural zeros separate sectors, while 25 noise columns blur everything else); inside Heavy Manufacturing industry purity was 0.42 against 0.33 by chance. On physical unit-aware features only, k = 5 reached silhouette 0.39 with 83% sector purity, and inside Heavy Manufacturing industry purity rose to 0.63 (silhouette 0.14, still weak).
 
-## Final code review
+## Limits
 
-| Area reviewed | Finding and verification |
-|---|---|
-| Dataset, loader, dictionary | The generation command reproduced both committed CSV files byte-for-byte. The audit found zero missing cells, duplicate company-days, or violations of the sector-specific zero rules. Validation now checks the scope sum and annualized intensity identities within the precision of the stored numbers. |
-| Preprocessing and holdouts | Replaced the row-split fallback and open-ended predictor selection. Tests cover a small company panel, an injected label-like column, and missing intensity. |
-| Supervised training and tuning | Both feature sets share folds and held-out companies. Candidate tables retain scores and selection decisions. Kernel training is capped after fold targets are built. Classification and regression scripts invoke the same estimators as the full run. |
-| Coefficients and diagnostics | Removed the redundant centered age column from within-company fits. The fitted slopes, permutation scores, and known simulation equations have distinct interpretations. |
-| Temporal analysis and clustering | Corrected date-index alignment and added a prior-year baseline. Clustering uses registered numeric inputs and bounds k by the number of distinct company profiles. |
-| Commands, plots, exports, tests and CI | Checked individual commands, the integrated entry point, paired regression metrics, signed coefficient figures, and the serialized candidate and sensitivity tables. CI is configured for the working branch as well as main. |
+- The data are synthetic. The positive control shows the drivers are learnable; it says nothing about real companies.
+- With 30 test companies, single-split differences under about 0.2 R² are within noise; the ten-split study and grouped CV carry the comparisons.
+- CV scores of selected settings reuse the folds that chose them and are slightly optimistic.
+- Results can differ slightly across machines (CPU-specific BLAS kernels). The run scripts pin BLAS to one thread, which makes a given machine repeatable; `model_comparison.json` records the environment.
+- Disclosure here means the 45 non-metered columns of this dataset, and most of them are noise by construction. The finding that disclosure features add nothing beyond industry is a property of the generator, which links no disclosure field to emissions.
 
-**Limits for the final presentation.** The unit of generalization is the company, with 30 held out. The 54,810 daily observations describe repeated measurements of those companies. Selected-setting CV scores reuse development folds during tuning. Use the held-out-company scores for the final comparison. The 45-feature disclosure ablation intentionally removes physical measurements from the qualifying 60-feature dataset.
-
-**Verification.** All 35 tests passed. The export check reconciled 78 score rows, 66 search candidates, nine sensitivity runs, and 37 readable PNG figures.
+**Verification.** `ruff check .` passes and the test suite passes (61 tests, including end-to-end runs of both tasks, the full-dataset rebuild, and the experiments).

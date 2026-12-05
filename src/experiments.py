@@ -3,28 +3,43 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.metrics import f1_score, roc_auc_score
+from sklearn.pipeline import Pipeline
 
 from src.config import (
     CLASSIFICATION_TARGET,
     COMPANY_COL,
     DATE_COL,
     FEATURE_SET_DISCLOSURE,
+    FEATURE_SET_OPERATIONAL,
     FEATURE_SETS,
+    INDUSTRY_COL,
     RANDOM_STATE,
     REGRESSION_TARGET,
     REPEATED_SPLIT_SEEDS,
     SECTOR_ALPHA_GRID,
     SECTOR_COL,
     TEST_COMPANY_FRACTION,
+    operational_feature_names,
 )
-from src.evaluation import classification_metrics, illustrative_cost, parameter_search, regression_metrics
+from src.dataset import feature_signal
+from src.evaluation import (
+    classification_metrics,
+    company_group_splits,
+    illustrative_cost,
+    parameter_search,
+    regression_metrics,
+    summarize_folds,
+)
 from src.models import GroupMeanRegressor, PerSectorLasso
 from src.preprocess import (
     add_sector_relative_targets,
     build_xy,
     company_train_test_split,
+    feature_columns,
     make_model_pipeline,
+    make_preprocessor,
     sector_baselines,
+    split_feature_types,
 )
 
 
@@ -118,3 +133,34 @@ def repeated_split_study(df: pd.DataFrame, seeds=REPEATED_SPLIT_SEEDS) -> dict:
         "summary": summary.reset_index().to_dict(orient="records"),
         "runs": runs,
     }
+
+
+def negative_control_study(development: pd.DataFrame) -> dict:
+    """Does adding the noise features help or hurt? Company-grouped CV on development companies.
+
+    Linear regression on: industry alone; industry plus the 25 noise features; and the
+    two full feature sets. The noise features carry no within-sector signal by construction,
+    so any loss from adding them measures what a model pays for fitting company-constant noise.
+    """
+    noise = [c for c in operational_feature_names() if feature_signal(c) == "noise"]
+    designs = {
+        "industry_only": [INDUSTRY_COL],
+        "industry_plus_noise": [INDUSTRY_COL, *noise],
+        "disclosure_set": feature_columns(development, FEATURE_SET_DISCLOSURE),
+        "operational_set": feature_columns(development, FEATURE_SET_OPERATIONAL),
+    }
+    splits = company_group_splits(development)
+    out = {}
+    for name, columns in designs.items():
+        rows = []
+        for train_idx, val_idx in splits:
+            tr, va = add_sector_relative_targets(development.iloc[train_idx], development.iloc[val_idx])
+            numeric, categorical = split_feature_types(tr, columns)
+            if INDUSTRY_COL in categorical:
+                categorical = [c for c in categorical if c != SECTOR_COL]
+            model = Pipeline([("prep", make_preprocessor(numeric, categorical, drop_first=True)),
+                              ("model", LinearRegression())]).fit(tr[columns], tr[REGRESSION_TARGET])
+            rows.append(regression_metrics(va[REGRESSION_TARGET], model.predict(va[columns])))
+        out[name] = {"n_features": len(columns), **summarize_folds(rows)}
+    return {"model": "linear regression", "validation": "company-grouped CV on development companies",
+            "noise_features": noise, "results": out}

@@ -1,0 +1,69 @@
+{
+  "model": "linear regression",
+  "validation": "company-grouped CV on development companies",
+  "noise_features": [
+    "Company_Age_Years",
+    "Publicly_Listed",
+    "Supplier_Count",
+    "Average_Supplier_Distance_Km",
+    "Inventory_Turnover",
+    "Has_Science_Based_Target",
+    "Target_Reduction_Percent",
+    "Years_to_Target",
+    "Assurance_Level",
+    "Discloses_Scope3",
+    "Strategy_Spend_Share_of_Revenue",
+    "Internal_Carbon_Price_USD",
+    "Board_Climate_Oversight",
+    "Female_Management_Percent",
+    "Recordable_Injury_Rate",
+    "Training_Hours_per_Employee",
+    "Voluntary_Turnover_Percent",
+    "Unionized_Workforce_Share",
+    "Local_Sourcing_Share",
+    "Operating_Margin",
+    "Capex_Share_of_Revenue",
+    "RD_Share_of_Revenue",
+    "Debt_to_Assets",
+    "Environmental_Capex_Share",
+    "Waste_Recycled_Share"
+  ],
+  "results": {
+    "industry_only": {
+      "n_features": 1,
+      "rmse_mean": 0.8021947497204029,
+      "rmse_std": 0.15528792423899274,
+      "mae_mean": 0.6107634503038424,
+      "mae_std": 0.10762555575016974,
+      "r2_mean": 0.5113014076109177,
+      "r2_std": 0.21141558972293156
+    },
+    "industry_plus_noise": {
+      "n_features": 26,
+      "rmse_mean": 1.0593476413326635,
+      "rmse_std": 0.10583795390114407,
+      "mae_mean": 0.8284043708262667,
+      "mae_std": 0.07971501567161685,
+      "r2_mean": 0.1434336058932878,
+      "r2_std": 0.2789765940272545
+    },
+    "disclosure_set": {
+      "n_features": 48,
+      "rmse_mean": 1.0933975735197534,
+      "rmse_std": 0.16961401017872177,
+      "mae_mean": 0.8709512471361384,
+      "mae_std": 0.16881518311601076,
+      "r2_mean": 0.06389227981981889,
+      "r2_std": 0.39101983244061184
+    },
+    "operational_set": {
+      "n_features": 63,
+      "rmse_mean": 1.146240174985032,
+      "rmse_std": 0.0648273123878757,
+      "mae_mean": 0.9243180268098421,
+      "mae_std": 0.06254628319049635,
+      "r2_mean": -0.002767638220949742,
+      "r2_std": 0.28126803961607705
+    }
+  }
+}
