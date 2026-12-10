@@ -256,3 +256,16 @@ def test_negative_control_compares_industry_with_and_without_noise(split):
     assert len(out["noise_features"]) == 25
     assert set(out["results"]) == {"industry_only", "industry_plus_noise", "disclosure_set", "operational_set"}
     assert out["results"]["industry_plus_noise"]["n_features"] == 26
+
+
+def test_only_reruns_the_named_stages_and_keeps_the_rest(monkeypatch, raw_df, results_in_tmp):
+    from scripts import run_preliminary
+
+    thin = raw_df[raw_df["Date"].str[-2:] == "01"]
+    monkeypatch.setattr(run_preliminary, "load_dataset", lambda: thin)
+    previous = {"regression": {"kept": True}, "stage_seconds": {"regression": 99.0}}
+    payload = run_preliminary.build_comparison(("kmeans",), previous)
+    assert payload["regression"] == {"kept": True}
+    assert "kmeans" in payload and "classification" not in payload
+    assert payload["stage_seconds"]["regression"] == 99.0
+    assert set(payload["stage_seconds"]) == {"regression", "load_and_split", "kmeans"}

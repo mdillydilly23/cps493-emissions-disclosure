@@ -8,7 +8,8 @@ from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
-from joblib import Parallel, delayed
+from joblib import Parallel, delayed, parallel_config
+from scipy.integrate import trapezoid
 from sklearn.base import clone
 from sklearn.metrics import (
     accuracy_score,
@@ -33,6 +34,7 @@ from src.config import (
     COST_FN_WEIGHT,
     COST_FP_WEIGHT,
     CV_FOLDS,
+    PARALLEL_JOBS,
     PERMUTATION_REPEATS,
     RANDOM_STATE,
     REGRESSION_TARGET,
@@ -159,20 +161,85 @@ def classification_ci(
         f1 = np.where(2 * tp + fp + fn > 0, 2 * tp / (2 * tp + fp + fn), 0.0)
     out = {"f1": np.percentile(f1, [2.5, 97.5]).tolist()}
     if score is not None and len(np.unique(y)) > 1:
-        rows = [np.flatnonzero(codes == c) for c in range(counts.shape[1])]
+        # Sort once. Each draw then only reweights rows: a company drawn twice counts
+        # twice, a company not drawn counts zero. This gives the same curves as
+        # building every resampled dataset row by row, without copying or re-sorting.
+        order = np.argsort(np.asarray(score, float), kind="stable")[::-1]
+        sorted_score, sorted_y, sorted_codes = np.asarray(score, float)[order], y[order], codes[order]
+        block_ends = np.r_[np.flatnonzero(np.diff(sorted_score)), len(sorted_score) - 1]
         auc, ap = [], []
-        for draw in counts.astype(int):
-            idx = np.concatenate([np.repeat(rows[c], k) for c, k in enumerate(draw) if k])
-            if len(np.unique(y[idx])) < 2:
-                continue
-            auc.append(roc_auc_score(y[idx], score[idx]))
-            ap.append(average_precision_score(y[idx], score[idx]))
+        for draw in counts:
+            pair = _weighted_auc_ap(sorted_y, draw[sorted_codes], block_ends)
+            if pair is not None:
+                auc.append(pair[0])
+                ap.append(pair[1])
         out["roc_auc"] = np.percentile(auc, [2.5, 97.5]).tolist()
         out["average_precision"] = np.percentile(ap, [2.5, 97.5]).tolist()
     return out
 
 
+def _weighted_auc_ap(sorted_y: np.ndarray, weight: np.ndarray, block_ends: np.ndarray) -> tuple[float, float] | None:
+    """ROC-AUC and average precision of one bootstrap draw, given row weights.
+
+    Rows are sorted by descending score and ``block_ends`` marks the last row of each
+    run of tied scores. The arithmetic follows ``sklearn.metrics.roc_curve``/``auc``
+    and ``average_precision_score`` step for step, so with whole-number weights the
+    result matches scoring the expanded (row-repeated) sample exactly.
+    """
+    total = np.cumsum(weight)[block_ends]
+    positives = np.cumsum(weight * sorted_y)[block_ends]
+    present = np.diff(total, prepend=0.0) > 0  # tied-score runs with no drawn company do not exist
+    tps = positives[present]
+    fps = total[present] - tps
+    if tps[-1] == 0 or fps[-1] == 0:
+        return None  # one class only: sklearn would refuse, and the old loop skipped it
+    roc_fps, roc_tps = fps, tps
+    if len(fps) > 2:  # roc_curve(drop_intermediate=True)
+        keep = np.flatnonzero(np.r_[True, np.logical_or(np.diff(fps, 2), np.diff(tps, 2)), True])
+        roc_fps, roc_tps = fps[keep], tps[keep]
+    roc_fps, roc_tps = np.r_[0.0, roc_fps], np.r_[0.0, roc_tps]
+    auc = float(trapezoid(roc_tps / roc_tps[-1], roc_fps / roc_fps[-1]))
+    precision = np.r_[(tps / (tps + fps))[::-1], 1.0]
+    recall = np.r_[(tps / tps[-1])[::-1], 0.0]
+    ap = float(max(0.0, -np.sum(np.diff(recall) * precision[:-1])))
+    return auc, ap
+
+
 # ---------------------------------------------------------------- cross-validation
+
+
+def _recording_warnings(function: Callable, item: tuple):
+    """Run in a worker process and return its warnings, which would otherwise bypass
+    the parent's filters (for example, tests that turn ConvergenceWarning into an error)."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = function(*item)
+    return result, [(w.category, str(w.message)) for w in caught]
+
+
+def run_parallel(function: Callable, items: list[tuple], processes: bool = False) -> list:
+    """Call ``function(*item)`` for every item on up to PARALLEL_JOBS workers, results in order.
+
+    Threads share the training data without copying it and suit work done inside
+    compiled code that releases Python's global lock. ``processes=True`` uses separate
+    worker processes instead, for fits whose solvers hold that lock; joblib hands them
+    large arrays through shared memory-mapped files. Every worker is held to one BLAS
+    and one OpenMP thread, the same limit as the main process, and each call is
+    independent and deterministic, so results never depend on the number of workers.
+    """
+    if not items:
+        return []
+    n_jobs = min(PARALLEL_JOBS, len(items))
+    if n_jobs == 1:
+        return [function(*item) for item in items]
+    if processes:
+        with parallel_config(backend="loky", inner_max_num_threads=1):
+            outcomes = Parallel(n_jobs=n_jobs)(delayed(_recording_warnings)(function, item) for item in items)
+        for _, caught in outcomes:  # replay worker warnings under this process's filters
+            for category, message in caught:
+                warnings.warn(message, category, stacklevel=2)
+        return [result for result, _ in outcomes]
+    return Parallel(n_jobs=n_jobs, prefer="threads")(delayed(function)(*item) for item in items)
 
 
 def company_group_splits(df: pd.DataFrame) -> list[tuple[np.ndarray, np.ndarray]]:
@@ -259,14 +326,15 @@ def grouped_regression_cv(train_df: pd.DataFrame, estimator, feature_set: str) -
     splits = company_group_splits(train_df)
     if not splits:
         return {f"{metric}_{stat}": None for metric in ("rmse", "r2") for stat in ("mean", "std")}
-    scores = []
-    for train_idx, val_idx in splits:
+
+    def score_fold(train_idx, val_idx):
         fold_train, fold_val = add_sector_relative_targets(train_df.iloc[train_idx], train_df.iloc[val_idx])
         X_tr, y_tr = build_xy(fold_train, REGRESSION_TARGET, feature_set)
         X_va, y_va = build_xy(fold_val, REGRESSION_TARGET, feature_set)
         model = clone(make_model_pipeline(fold_train, feature_set, estimator)).fit(X_tr, y_tr)
-        scores.append(regression_metrics(y_va, model.predict(X_va)))
-    return summarize_folds(scores)
+        return regression_metrics(y_va, model.predict(X_va))
+
+    return summarize_folds(run_parallel(score_fold, splits))
 
 
 @dataclass
@@ -298,18 +366,24 @@ def grouped_classification_cv(
     if not splits:
         return ClassificationCV({"f1_mean": None, "f1_std": None})
     pipe = make_model_pipeline(train_df, feature_set, estimator)
-    rows, labels, scores = [], [], []
-    summary: dict[str, Any] = {}
-    for train_idx, val_idx in splits:
+
+    def score_fold(train_idx, val_idx):
         fold_train, fold_val = add_sector_relative_targets(train_df.iloc[train_idx], train_df.iloc[val_idx])
-        if max_rows is not None and len(fold_train) > max_rows:
+        capped = max_rows is not None and len(fold_train) > max_rows
+        if capped:
             fold_train = fold_train.sample(max_rows, random_state=RANDOM_STATE)
-            summary["cv_training_rows_per_fold_cap"] = max_rows
         X_tr, y_tr = build_xy(fold_train, CLASSIFICATION_TARGET, feature_set)
         X_va, y_va = build_xy(fold_val, CLASSIFICATION_TARGET, feature_set)
         model = clone(pipe).fit(X_tr, y_tr)
         score = positive_scores(model, X_va, use_decision_function)
-        rows.append(_fold_classification_scores(y_va, model.predict(X_va), score))
+        return _fold_classification_scores(y_va, model.predict(X_va), score), y_va, score, capped
+
+    rows, labels, scores = [], [], []
+    summary: dict[str, Any] = {}
+    for row, y_va, score, capped in run_parallel(score_fold, splits):
+        rows.append(row)
+        if capped:
+            summary["cv_training_rows_per_fold_cap"] = max_rows
         if score is not None:
             labels.append(y_va)
             scores.append(score)
@@ -368,7 +442,7 @@ def parameter_search(
     if not splits:
         return SearchResult(report, {})
 
-    def score_fold(train_idx, val_idx):
+    def prepare_fold(train_idx, val_idx):
         train, val = add_sector_relative_targets(train_df.iloc[train_idx], train_df.iloc[val_idx])
         if max_rows is not None and len(train) > max_rows:
             train = train.sample(max_rows, random_state=RANDOM_STATE)
@@ -379,25 +453,32 @@ def parameter_search(
             prep = pipe.named_steps["prep"]
             X_tr = prep.fit_transform(X_tr, y_tr)
             X_va = prep.transform(X_va)
-        rows, fold_scores = [], []
-        for params in candidates:
-            model = clone(estimator).set_params(**params).fit(X_tr, y_tr)
-            prediction = model.predict(X_va)
-            score = None
-            if regression:
-                row = regression_metrics(y_va, prediction)
-            else:
-                score = _bare_scores(model, X_va, use_decision_function)
-                row = _fold_classification_scores(y_va, prediction, score)
-            if custom_scorer:
-                row[metric] = float(custom_scorer(model, X_va, y_va))
-            rows.append(row)
-            fold_scores.append(score)
-        return rows, y_va, fold_scores
+        return X_tr, y_tr, X_va, y_va
 
-    folds = Parallel(n_jobs=min(2, len(splits)), prefer="threads")(
-        delayed(score_fold)(tr, va) for tr, va in splits
-    )
+    def score_candidate(fold, params):
+        X_tr, y_tr, X_va, y_va = fold
+        model = clone(estimator).set_params(**params).fit(X_tr, y_tr)
+        prediction = model.predict(X_va)
+        score = None
+        if regression:
+            row = regression_metrics(y_va, prediction)
+        else:
+            score = _bare_scores(model, X_va, use_decision_function)
+            row = _fold_classification_scores(y_va, prediction, score)
+        if custom_scorer:
+            row[metric] = float(custom_scorer(model, X_va, y_va))
+        return row, score
+
+    # Every (fold, candidate) fit is independent and deterministic, so they can run at
+    # the same time in any order. Results come back in submission order, which keeps
+    # the report identical to running them one after another.
+    prepared = run_parallel(prepare_fold, splits)
+    tasks = [(fold, params) for fold in prepared for params in candidates]
+    outcomes = run_parallel(score_candidate, tasks, processes=True)
+    folds = []
+    for f, (_, _, _, y_va) in enumerate(prepared):
+        chunk = outcomes[f * len(candidates):(f + 1) * len(candidates)]
+        folds.append(([row for row, _ in chunk], y_va, [score for _, score in chunk]))
     per_candidate = list(zip(*[rows for rows, _, _ in folds]))
     for params, rows in zip(candidates, per_candidate):
         report["candidates"].append({"params": params, **summarize_folds(list(rows))})

@@ -7,6 +7,7 @@ scored once by the supervised models.
 """
 
 import argparse
+import json
 import shutil
 import time
 
@@ -18,6 +19,7 @@ from src.config import (
     COST_FN_WEIGHT,
     COST_FP_WEIGHT,
     CV_FOLDS,
+    PARALLEL_JOBS,
     RANDOM_STATE,
     RESULTS_DIR,
     ROOT,
@@ -35,35 +37,24 @@ from src.temporal import run_temporal_check
 from src.train_classification import run_all_feature_sets as run_clf
 from src.train_regression import run_all_feature_sets as run_reg
 
+# Each stage fills these keys of results/model_comparison.json. ``--only`` reruns the
+# named stages and keeps every other key from the last saved run.
+STAGES = {
+    "diagnostics": ("data_diagnostics", "target_variance", "company_holdout", "correlations_top"),
+    "regression": ("regression",),
+    "classification": ("classification",),
+    "temporal": ("temporal_check",),
+    "kmeans": ("kmeans",),
+    "driver_recovery": ("driver_recovery",),
+    "split_and_balance": ("split_and_balance",),
+    "repeated_splits": ("repeated_splits",),
+}
 
-def build_comparison() -> dict:
-    """Load and split the data once, then run every experiment on that same split."""
-    started = time.time()
-    data_path = resolve_data_path()
-    print(f"Using data: {data_path}")
-    raw = load_dataset()
-    df = clean_data(raw)
-    train_df, test_df = company_train_test_split(df)
-    train_labeled, _ = add_sector_relative_targets(train_df, test_df)
 
+def _diagnostics_stage(missing_raw_cells, df, train_df, test_df, train_labeled) -> dict:
     diagnostics = data_diagnostics(df)
-    diagnostics["missing_raw_cells"] = int(raw.isna().sum().sum())
-    del raw
-    correlations = save_correlation_plot(train_labeled)
-
-    reg = run_reg(train_df, test_df)
-    print("Regression done.")
-    clf = run_clf(train_df, test_df)
-    print("Classification done.")
-    temporal = run_temporal_check(train_df)
-    kmeans = run_kmeans(train_df)
-    print("Temporal check and k-means done.")
-    repeated = repeated_split_study(df)
-    print("Repeated splits done.")
-
+    diagnostics["missing_raw_cells"] = missing_raw_cells
     return {
-        "data_path": str(data_path.relative_to(ROOT)),
-        "environment": {**environment_metadata(), "blas_threads_limit": BLAS_THREADS},
         "data_diagnostics": diagnostics,
         "target_variance": target_variance_decomposition(train_labeled),
         "company_holdout": {
@@ -73,16 +64,43 @@ def build_comparison() -> dict:
                 for sector, rows in test_df.groupby(SECTOR_COL)
             },
         },
-        "correlations_top": correlations,
-        "regression": reg,
-        "classification": clf,
-        "temporal_check": temporal,
-        "kmeans": kmeans,
-        "driver_recovery": driver_recovery(train_df, test_df),
-        "split_and_balance": split_and_balance_study(train_df),
-        "repeated_splits": repeated,
-        "runtime_seconds": None,
-        "_started": started,
+        "correlations_top": save_correlation_plot(train_labeled),
+    }
+
+
+def build_comparison(stages=tuple(STAGES), previous: dict | None = None) -> dict:
+    """Load and split the data once, then run the requested stages on that same split.
+
+    ``previous`` is the last saved payload; its results are kept for stages not rerun.
+    Each stage's wall-clock time is stored in ``stage_seconds``.
+    """
+    started = time.time()
+    data_path = resolve_data_path()
+    print(f"Using data: {data_path}")
+    raw = load_dataset()
+    df = clean_data(raw)
+    train_df, test_df = company_train_test_split(df)
+    train_labeled, _ = add_sector_relative_targets(train_df, test_df)
+    missing_raw_cells = int(raw.isna().sum().sum())
+    del raw
+
+    runners = {
+        "diagnostics": lambda: _diagnostics_stage(missing_raw_cells, df, train_df, test_df, train_labeled),
+        "regression": lambda: {"regression": run_reg(train_df, test_df)},
+        "classification": lambda: {"classification": run_clf(train_df, test_df)},
+        "temporal": lambda: {"temporal_check": run_temporal_check(train_df)},
+        "kmeans": lambda: {"kmeans": run_kmeans(train_df)},
+        "driver_recovery": lambda: {"driver_recovery": driver_recovery(train_df, test_df)},
+        "split_and_balance": lambda: {"split_and_balance": split_and_balance_study(train_df)},
+        "repeated_splits": lambda: {"repeated_splits": repeated_split_study(df)},
+    }
+    payload = dict(previous or {})
+    stage_seconds = dict(payload.get("stage_seconds", {}))
+    stage_seconds["load_and_split"] = round(time.time() - started, 1)
+    payload.update({
+        "data_path": str(data_path.relative_to(ROOT)),
+        "environment": {**environment_metadata(), "blas_threads_limit": BLAS_THREADS,
+                        "parallel_jobs": PARALLEL_JOBS},
         "notes": {
             "question": (
                 "Given scale, energy, activity, logistics, management, workforce, and "
@@ -109,7 +127,18 @@ def build_comparison() -> dict:
                 "at the default threshold and at the median of per-fold cost-minimizing thresholds."
             ),
         },
-    }
+    })
+    for stage in STAGES:  # fixed order, whatever order the stages were requested in
+        if stage not in stages:
+            continue
+        t0 = time.time()
+        payload.update(runners[stage]())
+        stage_seconds[stage] = round(time.time() - t0, 1)
+        print(f"{stage} done in {stage_seconds[stage]:.0f} s.", flush=True)
+    payload["stage_seconds"] = stage_seconds
+    payload["_started"] = started
+
+    return payload
 
 
 def _print_summary(payload: dict) -> None:
@@ -157,16 +186,32 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report-files", action="store_true",
                         help="Also write the single-model files used by the local LaTeX report.")
+    parser.add_argument("--only", nargs="+", choices=list(STAGES), metavar="STAGE",
+                        help="Rerun only these stages and keep the rest of the last saved "
+                             f"results/model_comparison.json. Stages: {', '.join(STAGES)}.")
     args = parser.parse_args()
+    saved = RESULTS_DIR / "model_comparison.json"
+    previous = None
+    if args.only:
+        if not saved.exists():
+            parser.error(f"--only needs a previous full run; {saved.relative_to(ROOT)} does not exist.")
+        previous = json.loads(saved.read_text())
+    stages = tuple(args.only) if args.only else tuple(STAGES)
     with repeatable_threads():
-        payload = build_comparison()
-    payload["runtime_seconds"] = round(time.time() - payload.pop("_started"), 1)
+        payload = build_comparison(stages, previous)
+    elapsed = round(time.time() - payload.pop("_started"), 1)
+    if args.only:
+        payload["partial_rerun"] = {"stages": list(stages), "seconds": elapsed}
+    else:
+        payload.pop("partial_rerun", None)
+        payload["runtime_seconds"] = elapsed
     write_json("model_comparison.json", payload)
     export_tables(payload, RESULTS_DIR)
     if args.report_files:
         _write_report_files(payload)
     _print_summary(payload)
-    print(f"\nWrote results/model_comparison.json and figures in {payload['runtime_seconds']:.0f} s.")
+    print("\nStage times (s): " + ", ".join(f"{k} {v:.0f}" for k, v in payload["stage_seconds"].items()))
+    print(f"Wrote results/model_comparison.json and figures in {elapsed:.0f} s.")
 
 
 if __name__ == "__main__":

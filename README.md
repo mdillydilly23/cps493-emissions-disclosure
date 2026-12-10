@@ -106,7 +106,7 @@ pip install -r requirements-dev.txt -e .
 python scripts/run_preliminary.py
 ```
 
-The editable install makes `src` importable from the scripts. The full run fits every model on the 263,088-row panel and takes about an hour on four cores; it uses about 2–3 GB of memory. Rebuilding the dataset (`python scripts/build_sector_dataset.py`) is optional: the committed file is current.
+The editable install makes `src` importable from the scripts. The full run fits every model on the 263,088-row panel and takes about 36 minutes on four cores (down from 54 minutes before the parallel search and the faster bootstrap; the stored results were checked to be unchanged). Each worker process holds its own fold data, so memory use grows with the worker count; set `EMISSIONS_JOBS=2` if memory is tight. Rebuilding the dataset (`python scripts/build_sector_dataset.py`) is optional: the committed file is current.
 
 Run the checks:
 
@@ -139,6 +139,14 @@ python scripts/run_experiment.py kmeans
 python scripts/summarize_results.py
 ```
 
+To rerun part of the main comparison, name its stages; the other results are kept from the last saved `results/model_comparison.json`:
+
+```bash
+python scripts/run_preliminary.py --only kmeans temporal
+```
+
+The stages are `diagnostics`, `regression`, `classification`, `temporal`, `kmeans`, `driver_recovery`, `split_and_balance`, and `repeated_splits`. Each run records every stage's time under `stage_seconds`. Rerun everything after changing the dataset, the split, or shared preprocessing.
+
 Use `--help` on either model script to list the model names. Omit `--model` for every model in that task or `--feature-set` for both feature sets. Each command writes its own JSON under `results/`. A tuned model runs its training-only search first. `run_preliminary.py --report-files` also writes the single-model files used by the local LaTeX report.
 
 ---
@@ -165,7 +173,7 @@ Use `--help` on either model script to list the model names. Omit `--model` for 
 - **Within-company contrast.** Separate linear regressions for Heavy Manufacturing and Retail on company-year deviations from each company's own mean, with intervals from resampling companies. Company age and reporting year are dropped: once centered they coincide, and the grid factor moves linearly with year inside each region.
 - **Temporal check.** Train on 2021–2022 and test on 2023–2024 (development companies), with and without last year's company-year intensity, entered on the target's scale: log(last year's intensity / training sector median).
 - **Clustering.** K-means on company averages of all features, and of physical unit-aware features only; silhouette below 0.25 is reported as weak or no structure.
-- **Reproducibility.** The run scripts limit BLAS to one thread: linear-model fits otherwise change with the thread count. `model_comparison.json` records Python, library, BLAS, and CPU details. Results can still differ slightly across machines.
+- **Reproducibility.** The run scripts limit BLAS to one thread: linear-model fits otherwise change with the thread count. Independent fits (search candidates and folds) run in parallel on every core, in worker processes held to the same one-thread limit; each fit is deterministic, so the worker count (`EMISSIONS_JOBS`, default: all cores) changes only the run time. `model_comparison.json` records Python, library, BLAS, and CPU details. Results can still differ slightly across machines.
 
 ### Why use both RMSE and R²?
 

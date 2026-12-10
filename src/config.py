@@ -1,5 +1,6 @@
 """Paths, feature registry, leakage rules, grids, and seeds shared by every module."""
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -235,6 +236,11 @@ TIME_SPLIT_TEST_START_YEAR = 2023
 # BLAS threads used by the run scripts. One thread makes linear-model results
 # repeatable on a given machine; more threads change floating-point sums.
 BLAS_THREADS = 1
+
+# Independent model fits (cross-validation folds and search candidates) run on this
+# many threads at once. Each fit is deterministic, so the count changes the run time
+# only, never a result. Override with the EMISSIONS_JOBS environment variable.
+PARALLEL_JOBS = max(1, int(os.environ.get("EMISSIONS_JOBS", os.cpu_count() or 1)))
 
 DATASET_SEED = 42
 COMPANIES_PER_INDUSTRY = 8

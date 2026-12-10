@@ -88,6 +88,33 @@ def test_classification_interval_reports_threshold_free_scores():
     assert all(low <= high for low, high in ci.values())
 
 
+@pytest.mark.parametrize("rounding", [None, 1])
+def test_fast_bootstrap_matches_rebuilding_each_resample(rounding):
+    """Reweighting sorted rows must give exactly what copying the drawn companies gives."""
+    from sklearn.metrics import average_precision_score, roc_auc_score
+
+    from src.evaluation import _company_draws
+
+    rng = np.random.default_rng(2)
+    companies = np.repeat([f"C{i}" for i in range(15)], 25)
+    y = (rng.random(375) < 0.25).astype(int)
+    score = y + rng.normal(scale=0.9, size=375)
+    if rounding is not None:
+        score = np.round(score, rounding)  # many tied scores, like the industry-rate baseline
+    pred = (score > 0.5).astype(int)
+    counts, codes = _company_draws(companies, 60, 7)
+    rows = [np.flatnonzero(codes == c) for c in range(counts.shape[1])]
+    auc, ap = [], []
+    for draw in counts.astype(int):
+        idx = np.concatenate([np.repeat(rows[c], k) for c, k in enumerate(draw) if k])
+        if len(np.unique(y[idx])) == 2:
+            auc.append(roc_auc_score(y[idx], score[idx]))
+            ap.append(average_precision_score(y[idx], score[idx]))
+    ci = classification_ci(y, pred, score, companies, n_boot=60, seed=7)
+    assert ci["roc_auc"] == np.percentile(auc, [2.5, 97.5]).tolist()
+    assert ci["average_precision"] == np.percentile(ap, [2.5, 97.5]).tolist()
+
+
 def test_fold_median_threshold_ignores_one_unstable_fold():
     labels = [np.array([0, 0, 1, 1])] * 3
     scores = [np.array([0.1, 0.2, 0.6, 0.7]), np.array([0.1, 0.2, 0.6, 0.7]), np.array([0.6, 0.7, 0.1, 0.2])]
@@ -134,6 +161,19 @@ def test_search_flags_edge_winners_and_honors_custom_scorers(tiny_panel):
     best = max(report["candidates"], key=lambda r: r["r2_mean"])
     assert report["best_params"] == best["params"]
     assert report["edge_parameters"] == ["max_depth"]
+
+
+def test_search_results_do_not_depend_on_the_thread_count(tiny_panel, monkeypatch):
+    def run():
+        result = parameter_search(tiny_panel, REGRESSION_TARGET, FEATURE_SET_OPERATIONAL,
+                                  DecisionTreeRegressor(random_state=0), {"max_depth": [1, 2, 4, 8]},
+                                  simpler=lambda p: p["max_depth"])
+        return result.report, result.best_summary
+
+    monkeypatch.setattr("src.evaluation.PARALLEL_JOBS", 1)
+    one_thread = run()
+    monkeypatch.setattr("src.evaluation.PARALLEL_JOBS", 4)
+    assert run() == one_thread
 
 
 def test_export_tables_writes_every_table(tmp_path):
