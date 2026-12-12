@@ -6,7 +6,7 @@ Sector,context,category,All,feature,driver,Sector the company operates in. Const
 Industry,context,category,All,feature,driver,Industry inside the sector. Constant across years.
 Region,context,category,All,feature,indirect,Headquarters region. Sets the external grid factor.
 Reporting_Year,context,year,All,feature,indirect,Reporting year.
-Company_Age_Years,context,years,All,feature,noise,Years since the company was formed.
+Company_Age_Years,context,years,All,feature,proxy,Years since the company was formed.
 Publicly_Listed,context,0/1,All,feature,noise,1 if the company has a public listing.
 Revenue_USD_Millions,scale,million USD,All,feature,driver,Annual revenue.
 Employees,scale,people,All,feature,proxy,Average headcount during the year.
@@ -36,9 +36,9 @@ Power_Usage_Effectiveness,activity,ratio,Information Technology,feature,driver,D
 Agricultural_Land_Ha,activity,hectares,Agriculture,feature,driver,Farmland operated. 0 outside agriculture.
 Fertilizer_kg_per_Ha,activity,kg/ha,Agriculture,feature,driver,Fertilizer applied per hectare. 0 outside agriculture.
 Livestock_Animal_Units,activity,animal units,Agriculture,feature,driver,"Livestock held, in animal units. 0 outside agriculture, and 0 for crop specialists."
-Supplier_Count,logistics,suppliers,All,feature,noise,Number of suppliers paid during the year.
+Supplier_Count,logistics,suppliers,All,feature,proxy,Number of suppliers paid during the year.
 Average_Supplier_Distance_Km,logistics,km,All,feature,noise,Average distance to direct suppliers.
-Inventory_Turnover,logistics,turns/year,All,feature,noise,Cost of goods sold divided by average inventory.
+Inventory_Turnover,logistics,turns/year,All,feature,proxy,Cost of goods sold divided by average inventory.
 Cold_Chain_Share,logistics,share,Heavy Manufacturing; Retail; Agriculture,feature,driver,Share of throughput that is refrigerated. 0 for sectors without a cold chain.
 Has_Science_Based_Target,management,0/1,All,feature,noise,1 if the company has a science-based reduction target.
 Target_Reduction_Percent,management,percent,All,feature,noise,Stated emissions reduction. Companies without a formal target can still state a small ambition.
@@ -49,14 +49,14 @@ Strategy_Spend_Share_of_Revenue,management,share,All,feature,noise,Climate-strat
 Internal_Carbon_Price_USD,management,USD/tCO2e,All,feature,noise,Price the company uses internally for decisions. Not a tax computed from its emissions.
 Board_Climate_Oversight,management,0/1,All,feature,noise,1 if the board has a named climate committee or duty.
 Female_Management_Percent,workforce,percent,All,feature,noise,Share of managers who are women.
-Recordable_Injury_Rate,workforce,rate,All,feature,noise,"Recordable injuries per 200,000 hours."
+Recordable_Injury_Rate,workforce,rate,All,feature,proxy,"Recordable injuries per 200,000 hours."
 Training_Hours_per_Employee,workforce,hours,All,feature,noise,Training hours per employee.
 Voluntary_Turnover_Percent,workforce,percent,All,feature,noise,Voluntary turnover during the year.
-Unionized_Workforce_Share,workforce,share,All,feature,noise,Share of employees covered by a union agreement.
+Unionized_Workforce_Share,workforce,share,All,feature,proxy,Share of employees covered by a union agreement.
 Local_Sourcing_Share,workforce,share,All,feature,noise,Share of procurement spent in the headquarters region.
-Operating_Margin,financial,share,All,feature,noise,Operating income divided by revenue. Can be negative.
+Operating_Margin,financial,share,All,feature,proxy,Operating income divided by revenue. Can be negative.
 Capex_Share_of_Revenue,financial,share,All,feature,noise,Capital expenditure divided by revenue.
-RD_Share_of_Revenue,financial,share,All,feature,noise,Research and development divided by revenue.
+RD_Share_of_Revenue,financial,share,All,feature,proxy,Research and development divided by revenue.
 Debt_to_Assets,financial,ratio,All,feature,noise,Total debt divided by total assets.
 Environmental_Capex_Share,financial,share,All,feature,noise,"Capital expenditure tagged as environmental, divided by revenue."
 Water_Withdrawal_m3,other_environment,m3,All,feature,proxy,Water withdrawn on this date. Not a greenhouse-gas total.

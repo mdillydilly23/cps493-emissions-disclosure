@@ -9,6 +9,7 @@ from src.config import (
     CLASSIFICATION_TARGET,
     COMPANY_COL,
     DATE_COL,
+    FEATURE_GROUPS,
     FEATURE_SET_DISCLOSURE,
     FEATURE_SET_OPERATIONAL,
     FEATURE_SETS,
@@ -19,9 +20,7 @@ from src.config import (
     SECTOR_ALPHA_GRID,
     SECTOR_COL,
     TEST_COMPANY_FRACTION,
-    operational_feature_names,
 )
-from src.dataset import feature_signal
 from src.evaluation import (
     classification_metrics,
     company_group_splits,
@@ -135,20 +134,30 @@ def repeated_split_study(df: pd.DataFrame, seeds=REPEATED_SPLIT_SEEDS) -> dict:
     }
 
 
-def negative_control_study(development: pd.DataFrame) -> dict:
-    """Does adding the noise features help or hurt? Company-grouped CV on development companies.
+CONTROL_SEED = 20261212
+CONTROL_COLUMNS = tuple(f"Control_Noise_{i:02d}" for i in range(1, 26))
 
-    Linear regression on: industry alone; industry plus the 25 noise features; and the
-    two full feature sets. The noise features carry no within-sector signal by construction,
-    so any loss from adding them measures what a model pays for fitting company-constant noise.
-    """
-    noise = [c for c in operational_feature_names() if feature_signal(c) == "noise"]
+
+def _control_features(company_ids: pd.Series) -> pd.DataFrame:
+    """Independent standard normal draws, fixed across all dates of each company."""
+    companies = pd.Index(sorted(company_ids.unique()))
+    rng = np.random.default_rng(CONTROL_SEED)
+    values = rng.standard_normal((len(companies), len(CONTROL_COLUMNS)))
+    return pd.DataFrame(values, index=companies, columns=CONTROL_COLUMNS)
+
+
+def negative_control_study(development: pd.DataFrame) -> dict:
+    """Compare independent noise and recorded ESG fields on identical company folds."""
+    controls = _control_features(development[COMPANY_COL])
+    esg = [c for group in ("management", "workforce", "financial") for c in FEATURE_GROUPS[group]]
     designs = {
         "industry_only": [INDUSTRY_COL],
-        "industry_plus_noise": [INDUSTRY_COL, *noise],
+        "industry_plus_noise": [INDUSTRY_COL, *CONTROL_COLUMNS],
+        "industry_plus_esg": [INDUSTRY_COL, *esg],
         "disclosure_set": feature_columns(development, FEATURE_SET_DISCLOSURE),
         "operational_set": feature_columns(development, FEATURE_SET_OPERATIONAL),
     }
+    development = development.join(controls, on=COMPANY_COL, validate="many_to_one")
     splits = company_group_splits(development)
     out = {}
     for name, columns in designs.items():
@@ -163,4 +172,6 @@ def negative_control_study(development: pd.DataFrame) -> dict:
             rows.append(regression_metrics(va[REGRESSION_TARGET], model.predict(va[columns])))
         out[name] = {"n_features": len(columns), **summarize_folds(rows)}
     return {"model": "linear regression", "validation": "company-grouped CV on development companies",
-            "noise_features": noise, "results": out}
+            "noise_features": list(CONTROL_COLUMNS), "esg_features": esg,
+            "control_seed": CONTROL_SEED, "control_distribution": "Independent standard normal draws per company",
+            "results": out}

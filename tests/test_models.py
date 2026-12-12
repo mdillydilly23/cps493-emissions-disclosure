@@ -16,6 +16,7 @@ from src.config import (
     INTENSITY_COL,
     REGRESSION_TARGET,
     SECTOR_COL,
+    YEAR_COL,
 )
 from src.evaluation import (
     classification_ci,
@@ -134,6 +135,7 @@ def tiny_panel():
     frame = pd.DataFrame({
         COMPANY_COL: np.repeat(companies, 6),
         SECTOR_COL: np.repeat(["Retail"] * 6 + ["Energy"] * 6, 6),
+        YEAR_COL: np.tile(np.arange(2019, 2025), len(companies)),
         "Employees": rng.normal(size=72),
     })
     frame[INTENSITY_COL] = np.exp(rng.normal(size=72))

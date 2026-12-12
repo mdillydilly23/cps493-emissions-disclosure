@@ -2,11 +2,33 @@
   "model": "linear regression",
   "validation": "company-grouped CV on development companies",
   "noise_features": [
-    "Company_Age_Years",
-    "Publicly_Listed",
-    "Supplier_Count",
-    "Average_Supplier_Distance_Km",
-    "Inventory_Turnover",
+    "Control_Noise_01",
+    "Control_Noise_02",
+    "Control_Noise_03",
+    "Control_Noise_04",
+    "Control_Noise_05",
+    "Control_Noise_06",
+    "Control_Noise_07",
+    "Control_Noise_08",
+    "Control_Noise_09",
+    "Control_Noise_10",
+    "Control_Noise_11",
+    "Control_Noise_12",
+    "Control_Noise_13",
+    "Control_Noise_14",
+    "Control_Noise_15",
+    "Control_Noise_16",
+    "Control_Noise_17",
+    "Control_Noise_18",
+    "Control_Noise_19",
+    "Control_Noise_20",
+    "Control_Noise_21",
+    "Control_Noise_22",
+    "Control_Noise_23",
+    "Control_Noise_24",
+    "Control_Noise_25"
+  ],
+  "esg_features": [
     "Has_Science_Based_Target",
     "Target_Reduction_Percent",
     "Years_to_Target",
@@ -25,45 +47,55 @@
     "Capex_Share_of_Revenue",
     "RD_Share_of_Revenue",
     "Debt_to_Assets",
-    "Environmental_Capex_Share",
-    "Waste_Recycled_Share"
+    "Environmental_Capex_Share"
   ],
+  "control_seed": 20261212,
+  "control_distribution": "Independent standard normal draws per company",
   "results": {
     "industry_only": {
       "n_features": 1,
-      "rmse_mean": 0.8021947497204029,
-      "rmse_std": 0.15528792423899274,
-      "mae_mean": 0.6107634503038424,
-      "mae_std": 0.10762555575016974,
-      "r2_mean": 0.5113014076109177,
-      "r2_std": 0.21141558972293156
+      "rmse_mean": 0.8021947497204259,
+      "rmse_std": 0.1552879242390392,
+      "mae_mean": 0.6107634503038694,
+      "mae_std": 0.10762555575016025,
+      "r2_mean": 0.5113162754090501,
+      "r2_std": 0.21153271647842375
     },
     "industry_plus_noise": {
       "n_features": 26,
-      "rmse_mean": 1.0593476413326635,
-      "rmse_std": 0.10583795390114407,
-      "mae_mean": 0.8284043708262667,
-      "mae_std": 0.07971501567161685,
-      "r2_mean": 0.1434336058932878,
-      "r2_std": 0.2789765940272545
+      "rmse_mean": 0.9456504448423744,
+      "rmse_std": 0.1176364636220314,
+      "mae_mean": 0.7158507057070693,
+      "mae_std": 0.10474786086185123,
+      "r2_mean": 0.3008737231234514,
+      "r2_std": 0.2842232016902103
+    },
+    "industry_plus_esg": {
+      "n_features": 20,
+      "rmse_mean": 1.0192827164802107,
+      "rmse_std": 0.1615484492356711,
+      "mae_mean": 0.7818515790336774,
+      "mae_std": 0.08972887690923113,
+      "r2_mean": 0.21021316893995645,
+      "r2_std": 0.3079608526390219
     },
     "disclosure_set": {
       "n_features": 48,
-      "rmse_mean": 1.0933975735197534,
-      "rmse_std": 0.16961401017872177,
-      "mae_mean": 0.8709512471361384,
-      "mae_std": 0.16881518311601076,
-      "r2_mean": 0.06389227981981889,
-      "r2_std": 0.39101983244061184
+      "rmse_mean": 1.0933975735197627,
+      "rmse_std": 0.16961401017871958,
+      "mae_mean": 0.8709512471361448,
+      "mae_std": 0.16881518311600818,
+      "r2_mean": 0.06395127039722807,
+      "r2_std": 0.39119376789633203
     },
     "operational_set": {
       "n_features": 63,
-      "rmse_mean": 1.146240174985032,
-      "rmse_std": 0.0648273123878757,
-      "mae_mean": 0.9243180268098421,
-      "mae_std": 0.06254628319049635,
-      "r2_mean": -0.002767638220949742,
-      "r2_std": 0.28126803961607705
+      "rmse_mean": 1.146240174985037,
+      "rmse_std": 0.0648273123878724,
+      "mae_mean": 0.9243180268098434,
+      "mae_std": 0.06254628319049174,
+      "r2_mean": -0.002634269762930197,
+      "r2_std": 0.28113538415494566
     }
   }
 }

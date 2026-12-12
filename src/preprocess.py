@@ -85,7 +85,9 @@ def high_emitter_threshold(
 def sector_baselines(reference: pd.DataFrame) -> pd.DataFrame:
     """Per-sector median and high-emitter cut of company-year intensity, from reference rows only."""
     rows = {}
-    for sector, sub in reference.groupby(SECTOR_COL):
+    # Repeating an annual value for every day changes interpolated quantiles.
+    annual = reference.drop_duplicates([COMPANY_COL, YEAR_COL])
+    for sector, sub in annual.groupby(SECTOR_COL):
         rows[sector] = {
             "median": float(sub[ANNUAL_INTENSITY_COL].median()),
             "threshold": high_emitter_threshold(sub[ANNUAL_INTENSITY_COL]),

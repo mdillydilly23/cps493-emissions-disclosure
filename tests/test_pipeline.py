@@ -189,7 +189,7 @@ def test_diagnostics_describe_sector_gap_feature_count_and_signal(df):
     out = data_diagnostics(df)
     json.dumps(out)
     assert out["n_features_stored"] == 60
-    assert out["features_by_signal"] == {"noise": 25, "driver": 22, "proxy": 11, "indirect": 2}
+    assert out["features_by_signal"] == {"noise": 18, "driver": 22, "proxy": 18, "indirect": 2}
     assert out["manufacturing_to_retail_intensity_ratio"] >= 10
     assert out["max_abs_feature_correlation"] < 0.90
     assert sum(out["features_by_group"].values()) == out["n_features_stored"]
@@ -248,13 +248,36 @@ def test_model_command_writes_one_json(monkeypatch, raw_df, results_in_tmp):
     assert INTENSITY_COL not in written
 
 
+def test_controls_are_reproducible_company_draws(split):
+    from src.config import DATASET_SEED, RANDOM_STATE
+    from src.experiments import CONTROL_SEED, _control_features
+
+    train, test = split
+    controls = _control_features(train[COMPANY_COL])
+    assert CONTROL_SEED not in (DATASET_SEED, RANDOM_STATE)
+    assert controls.shape == (train[COMPANY_COL].nunique(), 25)
+    assert controls.index.is_unique and set(controls.index).isdisjoint(test[COMPANY_COL])
+    ids = train[COMPANY_COL].drop_duplicates().sample(frac=1, random_state=5)
+    pd.testing.assert_frame_equal(controls, _control_features(ids))
+    expected = np.random.default_rng(CONTROL_SEED).standard_normal(controls.shape)
+    np.testing.assert_array_equal(controls.to_numpy(), expected)
+    joined = train[[COMPANY_COL]].join(controls, on=COMPANY_COL)
+    assert joined.groupby(COMPANY_COL).nunique().eq(1).all().all()
+
+
 def test_negative_control_compares_industry_with_and_without_noise(split):
     from src.experiments import negative_control_study
 
     out = negative_control_study(split[0])
     json.dumps(out, allow_nan=False)
     assert len(out["noise_features"]) == 25
-    assert set(out["results"]) == {"industry_only", "industry_plus_noise", "disclosure_set", "operational_set"}
+    assert set(out["results"]) == {"industry_only", "industry_plus_noise", "industry_plus_esg",
+                                   "disclosure_set", "operational_set"}
+    assert set(out["noise_features"]).isdisjoint(split[0].columns)
+    assert set(out["esg_features"]) <= set(split[0].columns)
+    assert out["results"]["industry_plus_esg"]["n_features"] == 20
+    assert out["results"]["operational_set"]["n_features"] == 63
+    assert out["results"]["disclosure_set"]["n_features"] == 48
     assert out["results"]["industry_plus_noise"]["n_features"] == 26
 
 

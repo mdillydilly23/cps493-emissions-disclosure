@@ -10,7 +10,7 @@ The rebuild is deterministic: the same code and library versions produce identic
 
 Sector and industry are constant inside each company. Each company has one row for every calendar day in those years. Electricity, fuel, throughput, freight, and the other physical quantities are that day's amount; revenue and the management fields stay annual. Operational tonnes are stored as scope 1 plus scope 2, and daily intensity as that day's tonnes scaled to a full year over annual revenue; both are rebuilt from the stored numbers, so each identity holds to one 4-significant-digit rounding.
 
-The `signal` column of the dictionary records what the generator does with each feature: `driver` (in the emissions equation), `indirect` (sets the grid factor), `proxy` (scales with size or activity), or `noise` (drawn independently of emissions; a deliberate negative control). See the README.
+The `signal` column of the dictionary records what the generator does with each feature: `driver` (in the emissions equation), `indirect` (sets the grid factor), `proxy` (shares dependencies with emission drivers), or `noise` (generated without using emissions or their drivers). The negative-control experiment generates its own 25 independent columns. See the README.
 
 Emissions intensity is not comparable across sectors: heavy manufacturing is about two orders of magnitude more carbon-intensive per dollar of revenue than retail. The generator checks that gap, checks that numeric features stay below a pairwise absolute correlation of 0.90, checks that every company-year is a complete calendar, and checks that a high-intensity retailer can still emit fewer tonnes than a typical mill.
 

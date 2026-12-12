@@ -280,12 +280,24 @@ _PROXIES = {
     "Employees", "Total_Assets_USD_Millions", "Operating_Sites", "Onsite_Generation_MWh",
     "Steam_Purchased_GJ", "Energy_Price_USD_per_MWh", "Material_Input_Tonnes",
     "Freight_Tonne_Km", "Road_Freight_Share", "Water_Withdrawal_m3", "Waste_Generated_Tonnes",
+    # Supplier count scales with revenue. Age tracks year. The other draws
+    # depend on sector or industry, which also set emission baselines.
+    "Supplier_Count", "Company_Age_Years", "RD_Share_of_Revenue", "Inventory_Turnover",
+    "Recordable_Injury_Rate", "Unionized_Workforce_Share", "Operating_Margin",
+}
+_NOISE = {
+    "Publicly_Listed", "Average_Supplier_Distance_Km", "Has_Science_Based_Target",
+    "Target_Reduction_Percent", "Years_to_Target", "Assurance_Level", "Discloses_Scope3",
+    "Strategy_Spend_Share_of_Revenue", "Internal_Carbon_Price_USD", "Board_Climate_Oversight",
+    "Female_Management_Percent", "Training_Hours_per_Employee", "Voluntary_Turnover_Percent",
+    "Local_Sourcing_Share", "Capex_Share_of_Revenue", "Debt_to_Assets",
+    "Environmental_Capex_Share", "Waste_Recycled_Share",
 }
 SIGNAL_DESCRIPTIONS = {
     "driver": "Enters the generator's emissions equation (or sets the industry baseline).",
     "indirect": "Sets the grid emission factor, which is a driver.",
-    "proxy": "Scales with company size or activity; correlated with drivers but not in the equation.",
-    "noise": "Drawn independently of emissions. A deliberate negative control.",
+    "proxy": "Shares a dependency with a driver, such as size, activity, sector, region, industry or year.",
+    "noise": "Drawn without using emissions or their drivers.",
 }
 
 
@@ -297,8 +309,10 @@ def feature_signal(name: str) -> str:
         return "indirect"
     if name in _PROXIES:
         return "proxy"
-    if name in operational_feature_names():
+    if name in _NOISE:
         return "noise"
+    if name in operational_feature_names():
+        raise ValueError(f"Unclassified feature: {name}")
     return "not_a_feature"
 
 

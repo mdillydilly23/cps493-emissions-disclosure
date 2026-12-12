@@ -15,7 +15,6 @@ from src.config import (
     DATE_COL,
     DISCLOSURE_DROP_COLS,
     FEATURE_DICTIONARY,
-    FEATURE_GROUPS,
     FEATURE_SET_DISCLOSURE,
     FEATURE_SET_OPERATIONAL,
     FEATURE_SETS,
@@ -164,10 +163,29 @@ def test_small_split_still_holds_out_companies(df):
         company_train_test_split(few[few[COMPANY_COL] == few[COMPANY_COL].iloc[0]])
 
 
+def test_sector_quantiles_count_each_company_year_once():
+    annual = pd.DataFrame({
+        COMPANY_COL: ["A", "A", "B", "B"],
+        YEAR_COL: [2023, 2024, 2023, 2024],
+        SECTOR_COL: ["Retail"] * 4,
+        ANNUAL_INTENSITY_COL: [10., 20., 30., 40.],
+    })
+    daily = annual.loc[annual.index.repeat([365, 366, 365, 366])]
+    for frame in (annual, daily, daily.sample(frac=1, random_state=2)):
+        baseline = sector_baselines(frame).loc["Retail"]
+        assert baseline["median"] == pytest.approx(25)
+        assert baseline["threshold"] == pytest.approx(32.5)
+    held = annual.iloc[:1].assign(Company_ID="C", Annual_Intensity=31.)
+    _, labeled = add_sector_relative_targets(daily, held)
+    assert labeled[CLASSIFICATION_TARGET].item() == 0
+
+
 def test_labels_use_training_company_years_inside_each_sector(df):
     train, test = company_train_test_split(df)
     train_l, test_l = add_sector_relative_targets(train, test)
-    baselines = sector_baselines(train)
+    values = train.groupby([SECTOR_COL, COMPANY_COL, YEAR_COL])[ANNUAL_INTENSITY_COL].first()
+    grouped = values.groupby(level=SECTOR_COL)
+    baselines = pd.DataFrame({"median": grouped.median(), "threshold": grouped.quantile(0.75)})
     for sector, sub in train_l.groupby(SECTOR_COL):
         threshold = baselines.loc[sector, "threshold"]
         assert (sub[CLASSIFICATION_TARGET] == (sub[ANNUAL_INTENSITY_COL] > threshold).astype(int)).all()
@@ -242,9 +260,21 @@ def test_round_significant_handles_signs_and_zero():
 def test_feature_dictionary_marks_the_negative_control():
     signals = {name: feature_signal(name) for name in operational_feature_names()}
     counts = pd.Series(signals).value_counts().to_dict()
-    assert counts == {"noise": 25, "driver": 22, "proxy": 11, "indirect": 2}
-    for group in ("management", "workforce", "financial"):
-        assert {signals[c] for c in FEATURE_GROUPS[group]} == {"noise"}
+    assert counts == {"noise": 18, "driver": 22, "proxy": 18, "indirect": 2}
+    for name in ("Company_Age_Years", "Supplier_Count", "RD_Share_of_Revenue", "Inventory_Turnover",
+                 "Recordable_Injury_Rate", "Unionized_Workforce_Share", "Operating_Margin"):
+        assert signals[name] == "proxy"
+
+
+def test_unclassified_features_fail_explicitly(monkeypatch):
+    monkeypatch.setattr("src.dataset.operational_feature_names", lambda: ["New_Field"])
+    with pytest.raises(ValueError, match="Unclassified feature"):
+        feature_signal("New_Field")
+
+
+def test_stored_noise_is_company_constant(df):
+    noise = [c for c in operational_feature_names() if feature_signal(c) == "noise"]
+    assert df.groupby(COMPANY_COL)[noise].nunique().eq(1).all().all()
 
 
 @pytest.mark.slow

@@ -3,7 +3,7 @@
 Two feature views are clustered on per-company averages:
 - all stored numeric features (structural zeros make sectors trivially separable);
 - physical features only, unit-aware (log and per-revenue quantities plus rates),
-  which drops the 25 noise columns that otherwise dominate standardized distances.
+  which excludes management, workforce and financial features.
 Silhouette near zero means there is no real cluster structure; the summary says so.
 """
 

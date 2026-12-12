@@ -25,7 +25,7 @@ from src.config import (
     YEAR_COL,
 )
 from src.evaluation import regression_metrics
-from src.preprocess import add_sector_relative_targets, build_xy, make_model_pipeline
+from src.preprocess import apply_sector_targets, build_xy, make_model_pipeline, sector_baselines
 
 LAG_COL = "Intensity_Lag_1y"
 
@@ -58,8 +58,10 @@ def run_temporal_check(df: pd.DataFrame, model: str | None = None) -> dict:
     test = lagged[lagged[YEAR_COL] >= TIME_SPLIT_TEST_START_YEAR]
     if len(train) < 50 or len(test) < 50:
         return {"skipped": True, "reason": "Too few rows on one side of the time split."}
-    train, test = add_sector_relative_targets(train, test)
-    medians = train.groupby(SECTOR_COL)[ANNUAL_INTENSITY_COL].median()
+    baselines = sector_baselines(train)
+    train = apply_sector_targets(train, baselines)
+    test = apply_sector_targets(test, baselines)
+    medians = baselines["median"]
     for frame in (train, test):
         frame[LAG_COL] = np.log(frame[LAG_COL] / frame[SECTOR_COL].map(medians))
 

@@ -20,7 +20,7 @@ The modeling file is `data/raw/sector_company_year.csv.gz`. It is a constructed 
 
 Each row is one company on one calendar day. Energy, activity, water, and waste are that day's amounts. Revenue, headcount, assets, and the management and workforce fields stay at their values for the year, because those are not measured every day.
 
-**Why the target is company-year.** Mills and fleets run at 40–60% of normal activity on weekends. A daily intensity (that day's tonnes, annualized, over annual revenue) therefore labels a typical steel plant a high emitter on about a third of weekdays and almost no weekends; a company does not become less carbon-intensive on Saturdays. The targets use each company-year's total emissions over its revenue, which is how intensity is reported. Daily rows remain the observations, and three calendar features (`Is_Weekend`, `Season_Sin`, `Season_Cos`, derived from `Date`) let the models read daily quantities in context.
+**Why the target is company-year.** Mills and fleets run at 40–60% of normal activity on weekends. A daily intensity (that day's tonnes, annualized, over annual revenue) therefore labels a typical steel plant a high emitter on about a third of weekdays and almost no weekends; a company does not become less carbon-intensive on Saturdays. The targets use each company-year's total emissions over its revenue, which is how intensity is reported. Each training company-year contributes one value to the sector median and 75th percentile, including in each CV fold. Daily rows remain the observations, and three calendar features (`Is_Weekend`, `Season_Sin`, `Season_Cos`, derived from `Date`) let the models read daily quantities in context.
 
 Rebuild the file with:
 
@@ -60,8 +60,8 @@ Not every feature is related to emissions. The `signal` column of the dictionary
 |---|---|---|---|
 | `driver` | 22 | Sector, industry, revenue, and 19 sector-specific drivers (below) | In the emissions equation, or the industry baseline |
 | `indirect` | 2 | Region, reporting year | Set the grid emission factor |
-| `proxy` | 11 | Employees, assets, sites, on-site generation, steam, energy price, material input, freight tonne-km, road share, water, waste | Scale with size or activity, so they correlate with drivers; not in the equation |
-| `noise` | 25 | Company age, listing, supplier count and distance, inventory turnover, all management, workforce, and financial fields, waste recycled share | Drawn independently of emissions |
+| `proxy` | 18 | Employees, assets, sites, on-site generation, steam, energy price, material input, freight tonne-km, road share, water, waste, supplier count, company age, R&D share, inventory turnover, injury rate, union coverage, operating margin | Share dependencies with drivers through size, activity, industry, sector, region or year |
+| `noise` | 18 | Listing, supplier distance, management fields, four workforce fields, three financial fields and waste recycled share | Generated without using emissions or their drivers |
 
 | Sector | Inputs in the emissions equation beyond industry |
 |---|---|
@@ -72,15 +72,19 @@ Not every feature is related to emissions. The `signal` column of the dictionary
 | Agriculture | Land/revenue, fertilizer per hectare, livestock/revenue |
 | Information Technology | IT load/revenue, power usage effectiveness, grid factor, renewable electricity share |
 
-### The noise features are a deliberate negative control
+### Independent negative control
 
-The 25 `noise` features — injury rate, training hours, carbon targets, board oversight, margins, and the rest — mimic fields that real ESG and sustainability reports contain. In the real world some might relate weakly to emissions (heavy industry has more injuries, but that is a sector effect and the target is already sector-relative; companies with science-based targets might emit less, or high emitters might adopt them under pressure). The generator models none of these effects: within a sector they carry no signal at all, by construction.
+Run `python scripts/run_experiment.py negative-control` to compare five linear regressions on identical company folds within the development set. The experiment draws 25 independent standard normal values per company from a dedicated random stream (seed 20261212). Each value stays fixed across all dates for that company. These temporary columns appear only in the control arm.
 
-They stay in the data on purpose, as a negative control:
+| Inputs | Mean grouped CV R² |
+|---|---:|
+| Industry alone | 0.511 |
+| Industry plus 25 random controls | 0.301 |
+| Industry plus 19 recorded management, workforce and financial fields | 0.210 |
+| Disclosure set | 0.064 |
+| Operational set | −0.003 |
 
-- **A model that resists overfitting gives them no weight.** Each company has one fixed value of each field, repeated every day, so with 114 training companies a value such as an injury rate of 3.17 identifies a single company. A tree that splits on it is memorizing companies.
-- **Importance analyses are checked against them.** Permutation importance is reported next to random company-constant "probe" columns (`Probe_Noise_*`); a feature that does not beat every probe is indistinguishable from noise. A noise feature ranking high is evidence of memorization, not a finding.
-- **The comparison measures their cost.** In company-grouped cross-validation on development companies, an industry-only linear model reaches R² 0.51; adding the 25 noise features drops it to 0.14 (`python scripts/run_experiment.py negative-control`, `results/negative_control.json`).
+The comparison with random controls measures how adding uninformative company traits affected this fit. The separate ESG comparison includes fields that can carry sector or industry information. The two arms have different feature counts. See `results/negative_control.json` for the column lists and fold variability.
 
 ### Feature sets
 
@@ -197,7 +201,7 @@ Never model inputs (`LEAKAGE_COLS` in `src/config.py`): `Scope1_tCO2e`, `Scope2_
 | `model_scores.csv`, `sector_scores.csv` | Train, CV, and test scores with 95% company-bootstrap intervals; the same per sector |
 | `tuning_candidates.csv` | Every search candidate, its fold mean and standard deviation, and whether it was selected |
 | `split_and_balance.csv`, `repeated_splits.csv` | Nine development holdouts; ten full holdouts per model and feature set |
-| `negative_control.json` | Grouped-CV comparison of industry alone, industry plus the noise features, and both feature sets |
+| `negative_control.json` | Grouped-CV comparison of industry alone, industry plus independent controls, industry plus recorded ESG fields, and both feature sets |
 | `feature_weights_*.png`, `feature_group_importance_*.png`, `feature_importance_*.png` | Signed coefficients (with intervals for the contrasts), family importance, tuned-tree importance with probes |
 | `regression_rmse_*.png`, `regression_scatter_*.png`, `tree_overfitting_*.png` | Regression figures per feature set (hexbin scatter) |
 | `classification_cm_*.png`, `classification_roc_*.png` | Confusion matrices and ROC overlays |
