@@ -15,7 +15,7 @@ def resolve_data_path() -> Path:
 
 def load_dataset() -> pd.DataFrame:
     path = resolve_data_path()
-    df = pd.read_csv(path)
+    df = pd.read_csv(path)  # compression is inferred from the .gz suffix
     if df.empty:
         raise ValueError(f"Dataset at {path} is empty.")
     return df
